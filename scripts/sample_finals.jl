@@ -22,4 +22,4 @@ include("_sample_finals.jl")
     return nothing
 end
 
-@main
+Comonicon.@main
