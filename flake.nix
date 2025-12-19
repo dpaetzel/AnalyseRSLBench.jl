@@ -115,29 +115,7 @@
 
                 languages.julia.enable = true;
                 # Not `pkgs.myjulia` to get something more recent.
-                # languages.julia.package = pkgsjulia.julia;
-                languages.julia.package = pkgsjulia.julia.withPackages [
-                  # Need ot add these to avoid precompilation to ~/. They are in
-                  # the global env and when that env is merged with this
-                  # project's env *all the* stuff from this project will get
-                  # recompiled.
-                  "Infiltrator"
-                  "OhMyREPL"
-                  "Revise"
-
-                  # Actual deps.
-                  "AlgebraOfGraphics"
-                  "CairoMakie"
-                  "Dates"
-                  "Distributions"
-                  "JLD2"
-                  "KittyTerminalImages"
-                  "LaTeXStrings"
-                  "LinearAlgebra"
-                  "PlotUtils"
-                  "Random"
-                  "Turing"
-                ];
+                languages.julia.package = pkgsjulia.julia;
 
                 languages.r.enable = true;
                 languages.r.package = pkgs.R;
