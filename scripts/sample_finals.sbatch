@@ -50,7 +50,7 @@ export XDG_RUNTIME_DIR=~/XDG_RUNTIME_DIR
 srun nix develop --impure --command \
     j. \
     --threads=8 \
-    scripts/thesis/20-algorithms/sample_finals.jl \
+    scripts/sample_finals.jl \
     mae \
     "${opts[@]}" \
     --nsample="$NSAMPLE" \

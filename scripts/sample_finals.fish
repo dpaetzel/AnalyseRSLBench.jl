@@ -18,7 +18,7 @@ for obsmodel in $obsmodels
             --nodelist=(string join "," $nodes) \
             --nodes=1 \
             --export=ALL,NSAMPLE=2000,OBSMODEL=$obsmodel,RANDEFFS=$randeffs \
-            scripts/thesis/20-algorithms/sample_finals.sbatch)
+            scripts/sample_finals.sbatch)
 
         echo "Started $obsmodel $randeffs JOBID=$jobid."
         echo "$obsmodel,$randeffs,$jobid" >> $logfile
