@@ -1,5 +1,6 @@
 #!/usr/bin/env fish
-
+# Copyright (C) 2025 David Pätzel <david.paetzel@posteo.de>
+# SPDX-License-Identifier: GPL-3.0-only
 
 set -l nodes oc222 oc226 oc-compute03
 

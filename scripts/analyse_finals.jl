@@ -1,3 +1,5 @@
+# Copyright (C) 2025 David Pätzel <david.paetzel@posteo.de>
+# SPDX-License-Identifier: GPL-3.0-only
 using Dates
 using Distributions
 using JLD2

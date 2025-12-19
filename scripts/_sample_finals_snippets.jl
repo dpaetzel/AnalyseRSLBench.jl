@@ -1,3 +1,6 @@
+# Copyright (C) 2025 David Pätzel <david.paetzel@posteo.de>
+# SPDX-License-Identifier: GPL-3.0-only
+
 # Factor is how much to perturb (in SDs of the parameter's prior). Perturb
 # enough to yield different starting points for chains but keep it small
 # enough to stay within the high-probability region.
