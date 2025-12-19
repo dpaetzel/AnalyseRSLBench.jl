@@ -4,8 +4,7 @@ using Random
 using ReverseDiff: ReverseDiff
 using Turing
 
-using RunRSLBench.Experiments
-using RunRSLBench.Utils
+using AnalyseRSLBench
 
 function DrWatson._wsave(filename, ch::Chains, args...; kwargs...)
     return save_object(filename, ch)

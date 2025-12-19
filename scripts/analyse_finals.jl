@@ -12,8 +12,7 @@ using KittyTerminalImages
 using LaTeXStrings
 using PlotUtils
 
-using RunRSLBench.Experiments
-using RunRSLBench.Utils
+using AnalyseRSLBench
 
 include("_sample_finals.jl")
 

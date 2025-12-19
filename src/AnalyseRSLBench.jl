@@ -1,0 +1,273 @@
+"""
+Some of this code had to be copied from `RunRSLBench.Experiments` (depending on
+that would have been nontrivial because of different Julia versions being used).
+"""
+module AnalyseRSLBench
+
+using Reexport
+
+@reexport using CairoMakie
+@reexport using DataFrames
+@reexport using DataFramesMeta
+@reexport using DrWatson
+@reexport using ProgressMeter
+
+using Arrow
+using CSV
+using Dates
+using JLD2
+using LibPQ
+using Random
+using StatsBase
+
+export hpo_dgps, loadfinals
+
+# Copied from MLFlowUtils.jl for simplicity.
+"""
+Better types, almost automatedly. Apply as `mapcols!(parseth, df)` to your
+`DataFrame`.
+
+Unlikely to yield strange things but always check, e.g. by `show(stdout,
+"text/plain", describe(df))`!
+"""
+function parseth(col)
+    T = nonmissingtype(eltype(col))
+    if T != String
+        return col
+    end
+    try
+        passmissing(x -> parse(Int, x)).(col)
+    catch
+        try
+            passmissing(x -> parse(Float64, x)).(col)
+        catch
+            return col
+        end
+    end
+end
+
+"""
+Note that this will raise warnings because the present package does not depend
+on RSLModels.jl, but we can ignore that because we will not use the affected
+objects for now.
+"""
+function hpo_dgps()
+    return load_object(datadir("hpo_dgps.jld2"))
+end
+
+# Interactively asks for password.
+getconn() = LibPQ.Connection(
+    "dbname=hoffmadamlflow host=localhost user=hoffmada port=5432",
+)
+
+"""
+MLflow is OK for a couple of runs but querying gets. So. Unbearably. Slow. Even
+my cache-based workflow has become unbearable recently. Since I have database
+access, let's fetch directly from the database.
+"""
+function loadruns(run_ids; conn=getconn())
+    #! format: off
+    # Mimick MLflow which only selects these columns from the `runs` table.
+    # "artifact_uri"
+    # "end_time"
+    # "experiment_id"
+    # "lifecycle_stage"
+    # "run_id"
+    # "run_name"
+    # "start_time"
+    # "status"
+    runs = DataFrame(execute(conn, """
+        SELECT
+            r.artifact_uri,
+            r.end_time,
+            r.experiment_id,
+            e.name AS experiment_name,
+            r.lifecycle_stage,
+            r.run_uuid AS run_id,
+            r.name AS run_name,
+            r.start_time,
+            r.status
+        FROM runs r
+        JOIN experiments e ON r.experiment_id = e.experiment_id
+        WHERE r.run_uuid = ANY(\$1)
+    """, [run_ids]))
+
+    params = DataFrame(execute(conn, """
+        SELECT run_uuid AS run_id, key, value
+        FROM params
+        WHERE run_uuid = ANY(\$1)
+    """, [run_ids]))
+    params_wide = unstack(params, :run_id, :key, :value; renamecols=k -> "params.$k")
+
+    metrics = DataFrame(execute(conn, """
+        SELECT run_uuid AS run_id, key, value
+        FROM latest_metrics
+        WHERE run_uuid = ANY(\$1)
+    """, [run_ids]))
+    metrics_wide = unstack(metrics, :run_id, :key, :value; renamecols=k -> "metrics.$k")
+
+    tags = DataFrame(execute(conn, """
+        SELECT run_uuid AS run_id, key, value
+        FROM tags
+        WHERE run_uuid = ANY(\$1)
+    """, [run_ids]))
+    tags_wide = unstack(tags, :run_id, :key, :value; renamecols=k -> "tags.$k")
+    #! format: on
+
+    df = leftjoin(runs, params_wide; on=:run_id)
+    df = leftjoin(df, metrics_wide; on=:run_id)
+    df = leftjoin(df, tags_wide; on=:run_id)
+
+    return df
+end
+
+function _todatetime(mlflowtime)
+    return Dates.unix2datetime(round(mlflowtime / 1000)) +
+           Millisecond(mlflowtime % 1000) +
+           # TODO Consider to use TimeZones.jl
+           # Add my timezone.
+           Hour(2)
+end
+
+function _loadfinals(conn=getconn())
+    #! format: off
+    run_ids = DataFrame(execute(conn, """
+        SELECT r.run_uuid
+        FROM runs r
+        JOIN experiments e ON r.experiment_id = e.experiment_id
+        JOIN tags t ON
+            r.run_uuid = t.run_uuid AND
+            t.key = 'status' AND
+            t.value = 'usable'
+        WHERE e.name IN ('finals') AND
+            r.lifecycle_stage = 'active';
+    """))
+    #! format: on
+
+    return loadruns(run_ids.run_uuid; conn)
+end
+
+function loadfinals(; reload=false)
+    dir_df = datadir("20-algorithms", "loadfinals")
+    mkpath(dir_df)
+    fpath_df = dir_df * "/" * savename("df", (;), "arrow")
+
+    df = if !reload && isfile(fpath_df)
+        @info "Deserializing existing DataFrame from $fpath_df …"
+        DataFrame(Arrow.Table(fpath_df))
+    else
+        if reload
+            @info "Reload requested, loading afresh from MLflow DB …"
+        else
+            @info "Serialized DataFrame not found, loading afresh from " *
+                  "MLflow DB …"
+        end
+
+        df = _loadfinals()
+
+        @info "Loaded $(nrow(df)) finals runs."
+        Arrow.write(fpath_df, df)
+        @info "Wrote DataFrame to $fpath_df."
+        df
+    end
+
+    # Un-Arrow.
+    @info "Loading into RAM …"
+    df = copy(df)
+
+    @info "Parsing numeric columns …"
+    mapcols!(parseth, df)
+
+    @info "Parsing date columns …"
+    df[!, "start_time"] .= _todatetime.(df.start_time)
+    df[!, "end_time"] .= passmissing(_todatetime).(df.end_time)
+
+    @info "Adding helpful additional columns …"
+    df[!, "duration"] = df.end_time .- df.start_time
+    df[!, "duration_min"] =
+        Missings.replace(df.end_time, now()) .- df.start_time
+
+    # Just in case.
+    dfdgps, git_dgps = hpo_dgps()
+    @assert nrow(df) == nrow(
+        innerjoin(
+            df,
+            dfdgps;
+            on=[
+                "params.dgp.seeddgp" => "seeddgp",
+                "params.dgp.sha_condset" => "sha",
+            ],
+        ),
+    )
+
+    # Just in case.
+    dfvariants = DataFrame(CSV.File("data/finals.csv"))
+    @assert nrow(df) == nrow(
+        innerjoin(
+            df,
+            dfvariants;
+            on=[
+                "params.algorithm" => "algorithm",
+                "params.variant" => "variant",
+            ],
+        ),
+    )
+
+    # Join MAEs of the (three) test sets. Since they have the same size, the
+    # results equals a test set of 3× the size.
+    @rtransform! df $"metrics.test.abserr.y.mean.mean" =
+        mean(values(AsTable(Cols(r"^metrics\.test\.abserr\.y\.mean\..*$"))))
+
+    @rtransform! df $"metrics.test.abserr.y_pred_dgp.mean.mean" = mean(
+        values(
+            AsTable(Cols(r"^metrics\.test\.abserr\.y_pred_dgp\.mean\..*$")),
+        ),
+    )
+
+    # Next, add DGP and algvar indices so that the Turing model can properly
+    # index into Arrays of parameters.
+    #
+    # Get DGPs in the canonical order and add those indices to the data.
+    dfdgps, _ = hpo_dgps()
+    @chain dfdgps begin
+        @transform! $"params.idx_dgp" = 1:(nrow(dfdgps))
+        @select! Cols(:sha, :seeddgp, "params.idx_dgp")
+    end
+    # Add index column by joining.
+    df = innerjoin(
+        df,
+        dfdgps;
+        on=[
+            "params.dgp.sha_condset" => "sha",
+            "params.dgp.seeddgp" => "seeddgp",
+        ],
+    )
+
+    # Define a canonical algvar order.
+    @rtransform! df $"params.algvar" =
+        $"params.algorithm" * " " * string($"params.variant")
+    algvars = @chain df begin
+        getproperty("params.algvar")
+        unique
+        sort
+    end
+    algvars_inv = Dict(algvars .=> 1:length(algvars))
+    @rtransform! df $"params.idx_algvar" = algvars_inv[$"params.algvar"]
+
+    # Center and scale stuff that we'll regress on later.
+    @chain df begin
+        @transform! $"params.dgp.DX_std" =
+            ($"params.dgp.DX" .- mean($"params.dgp.DX")) ./
+            std($"params.dgp.DX")
+        @transform! $"params.dgp.K_std" =
+            ($"params.dgp.K" .- mean($"params.dgp.K")) ./ std($"params.dgp.K")
+        # Not quite std but nevermind.
+        @transform! $"params.dgp.rcm_std" =
+            $"params.dgp.rate_coverage_min" .-
+            mean($"params.dgp.rate_coverage_min")
+    end
+
+    return df
+end
+
+end # module AnalyseRSLBench
