@@ -64,10 +64,13 @@ function diagnostics(df, chn, model_cond, metric)
     display(fig)
     println()
 
-    pred_model = decondition(model_cond)
-    Main.@infiltrate
-    error("Infiltrated")
-    predictive_samples = predict(pred_model, chn)
+    @warn "Add posterior predictive checks"
+    if false
+        pred_model = decondition(model_cond)
+        Main.@infiltrate
+        error("Infiltrated")
+        predictive_samples = predict(pred_model, chn)
+    end
 
     return nothing
 end
@@ -133,30 +136,24 @@ function analyse(; reload=false)
             mae_model_cond(df, metric; obsmodel, randeffs),
             "mae",
         )
-    end
 
-    if false
-        # Sneak peek.
-        fig = plot_coef(chn, "σ_u")
-        CairoMakie.save("σ_u.png", fig)
-        display(fig)
-        println()
-        fig = plot_coef(chn, "β_K")
-        CairoMakie.save("β_K.png", fig)
-        display(fig)
-        println()
-        fig = plot_coef(chn, "β_DX")
-        CairoMakie.save("β_DX.png", fig)
-        display(fig)
-        println()
-        fig = plot_coef(chn, "β_rcm")
-        CairoMakie.save("β_rcm.png", fig)
-        display(fig)
-        println()
-    end
+        # Analysis 1: Look at SD across algorithms. If meaningfully nonzero,
+        # there is variance.
+        plot_sd_cross_algs(chn_mae, "β_K")
+        plot_sd_cross_algs(chn_mae, "β_rcm")
+        plot_sd_cross_algs(chn_mae, "β_DX")
 
-    Main.@infiltrate
-    error("Infiltrated")
+        # Analysis 2: Look at HDIs.
+        plot_coef(chn_mae, "β_K")
+        plot_coef(chn_mae, "β_rcm")
+        plot_coef(chn_mae, "β_DX")
+
+        # Analysis 3: Pairwise comparison.
+        @warn "TODO Pairwise comparison"
+
+        Main.@infiltrate
+        error("Infiltrated")
+    end
 
     # Quick first viz.
     mapKDX = AOG.mapping(;
@@ -316,4 +313,16 @@ function empirical_stuff(df)
     println()
 
     return nothing
+end
+
+# Analysis 1: Look at SD across algorithms. If meaningfully nonzero,
+# there is variance.
+function plot_sd_cross_algs(chn, coef)
+    dfchn = DataFrame(chn)
+    uiae = @chain dfchn begin
+        @rselect begin
+            SD_coef = std(values(AsTable(Cols(Regex("$coef")))))
+        end
+    end
+    return density(uiae.SD_coef)
 end
