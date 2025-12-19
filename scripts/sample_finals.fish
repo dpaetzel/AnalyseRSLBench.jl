@@ -5,9 +5,35 @@
 set -l nodes oc222 oc226 oc-compute03
 
 set -l timestamp (date '+%F %T')
+
+
+set -l cmd_setup 'nix develop --impure --command julia --project=. --eval "\
+    using Pkg;\
+    Pkg.resolve();\
+    Pkg.instantiate();\
+    "'
+set -l jids_setup
+for node in $nodes
+    set jid (sbatch \
+        --partition=cpu-prio \
+        --nodelist=$node \
+        --cpus-per-task=2 \
+        --output="output/setup-%A_%a.txt" \
+        --mem-per-cpu=5G \
+        --time=00:20:00 \
+        --job-name=setup-"$node" \
+        --wrap "$cmd_setup")
+    echo "Setup on $node got JobID $jid ."
+    set jids_setup $jids_setup $jid
+    sleep 0.5
+end
+
+
+# Turn JobIDs into a colon-separated dependency string.
+set deps (string join ":" $jids_setup)
+
+
 set -l logfile "$timestamp Sampling.csv"
-
-
 set -l obsmodels gamma lognormal
 set -l randeffss full none
 for obsmodel in $obsmodels
@@ -17,11 +43,12 @@ for obsmodel in $obsmodels
         set jobid (sbatch \
             --nodelist=(string join "," $nodes) \
             --nodes=1 \
+            --dependency=afterok:$deps \
             --export=ALL,NSAMPLE=2000,OBSMODEL=$obsmodel,RANDEFFS=$randeffs \
             scripts/sample_finals.sbatch)
 
         echo "Started $obsmodel $randeffs JOBID=$jobid."
         echo "$obsmodel,$randeffs,$jobid" >> $logfile
-        sleep 2
+        sleep 1
     end
 end
