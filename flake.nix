@@ -114,8 +114,10 @@
                 languages.python.package = pkgs.mypython;
 
                 languages.julia.enable = true;
-                # Not `pkgs.myjulia` to get something more recent.
-                languages.julia.package = pkgsjulia.julia;
+                # Need to get SpecialFunctions via Nix because otherwise there
+                # are library linking issues with it and Everything™ fails to
+                # precompile.
+                languages.julia.package = pkgsjulia.julia_111.withPackages [ "SpecialFunctions" ];
 
                 languages.r.enable = true;
                 languages.r.package = pkgs.R;

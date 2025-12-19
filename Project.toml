@@ -1,7 +1,7 @@
 name = "AnalyseRSLBench"
 uuid = "f5dcc4b0-e4d9-4b98-a19d-326136f1f4ea"
-version = "0.1.0"
 authors = ["David Pätzel <david.paetzel@posteo.de>"]
+version = "0.1.0"
 
 [deps]
 AlgebraOfGraphics = "cbdf2221-f076-402e-a563-3d30da359d67"
@@ -26,7 +26,7 @@ Distributions = "0.25.122"
 JLD2 = "0.6.3"
 KittyTerminalImages = "0.3.3"
 LaTeXStrings = "1.4.0"
-LinearAlgebra = "1.12.0"
+LinearAlgebra = "1.11.0"
 PlotUtils = "1.4.4"
 Random = "1.11.0"
 Turing = "0.42.0"
