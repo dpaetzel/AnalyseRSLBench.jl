@@ -66,10 +66,17 @@ end
         # Need to deactivate the y-Gamma-line if I don't want to pass y.
         if !prioronly
             # Julia's Gamma is in shape+scale form: mean = shape × scale.
-            y .~ Gamma.(ν_safe[idx_algvar], μ_safe ./ ν_safe[idx_algvar])
-
-            # Check whether ν is the reason for slow sampling.
-            # y .~ Gamma.(50.0, μ_safe ./ 50.0)
+            # I first wrote this as:
+            # y .~ Gamma.(ν_safe[idx_algvar], μ_safe ./ ν_safe[idx_algvar])
+            # But since that is not supported any more, I should switch to
+            # for i in eachindex(y, idx_algvar, μ_safe)
+            #     ν_i = ν_safe[idx_algvar[i]]
+            #     y[i] ~ Gamma(ν_i, μ_safe[i] / ν_i)
+            # end
+            # Or, even better since `product_distribution` may have better
+            # gradients than a loop:
+            ν_safe_idx = ν_safe[idx_algvar]
+            y ~ product_distribution(Gamma.(ν_safe_idx, μ_safe ./ ν_safe_idx))
         end
         return (; μ_safe, ν_safe)
     elseif obsmodel == :lognormal
@@ -83,7 +90,7 @@ end
             # Equivalent to:
             # log_y = log.(y)
             # log_y .~ Normal.(log_μ, σ_obs[idx_algvar])
-            y .~ LogNormal.(log_μ, σ_obs[idx_algvar])
+            y ~ product_distribution(LogNormal.(log_μ, σ_obs[idx_algvar]))
         end
         return (; log_μ, σ_obs)
     else
