@@ -1,0 +1,7 @@
+data/
+.devenv/
+.direnv/
+
+
+*.pb.gz
+scripts/snippets/
