@@ -70,12 +70,36 @@ function diagnostics(df, chn, metric)
     display(fig)
     println()
 
-    @warn "Add posterior predictive checks"
+    # FIXME This does not work any more since I've put more options into the
+    # model. Also, there's a new API for doing this based on `decondition` and
+    # then predicting, see
+    # https://turinglang.org/docs/usage/predictive-distributions/#prior-predictive-distribution
     if false
-        pred_model = decondition(model_cond)
-        Main.@infiltrate
-        error("Infiltrated")
-        predictive_samples = predict(pred_model, chn)
+        # Look at the prior.
+        prior = mae_model(
+            missing,
+            df.var"params.idx_algvar",
+            df.var"params.idx_dgp",
+            df.var"params.dgp.DX_std",
+            df.var"params.dgp.K_std",
+            df.var"params.dgp.rcm_std",
+            n_algvars,
+            n_dgps;
+            prioronly=true,
+            obsmodel,
+            randeffs,
+        )
+        # One draw from the joint prior.
+        # prior()
+        # Many draws from the prior.
+        chains_prior = sample(prior, Prior(), 1000)
+        # μ is only in the gq.
+        gq = generated_quantities(prior, chains_prior)
+        println("Prior predictive check:")
+        # display(summarystats([μ for q in gq for μ in q.μ_safe]))
+        for prop in propertynames(gq[1])
+            display(summarystats([getproperty(q, prop) for q in gq]))
+        end
     end
 
     return nothing
