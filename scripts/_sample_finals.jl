@@ -36,6 +36,10 @@ end
     β_K ~ filldist(Normal(0, 1), n_alg)
     β_rcm ~ filldist(Normal(0, 1), n_alg)
 
+    # Shared curvature, added because posterior predictive checks showed
+    # structure in residuals.
+    β_K2 ~ Normal(0, 1)
+
     # DGP random effects.
     if randeffs == :full
         # “Mathematically identical but much more difficult for the sampler.”
@@ -53,7 +57,8 @@ end
     # Vectorized likelihood.
     log_μ =
         α[idx_algvar] .+ β_DX[idx_algvar] .* DX_std .+
-        β_K[idx_algvar] .* K_std .+ β_rcm[idx_algvar] .* rcm_std .+ u[idx_dgp]
+        β_K[idx_algvar] .* K_std .+ β_K2 .* K_std .^ 2 .+
+        β_rcm[idx_algvar] .* rcm_std .+ u[idx_dgp]
 
     if obsmodel == :gamma
         μ = exp.(log_μ)
