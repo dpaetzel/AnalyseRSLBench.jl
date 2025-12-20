@@ -12,11 +12,14 @@ using Reexport
 @reexport using DrWatson
 @reexport using ProgressMeter
 
+using AlgebraOfGraphics: AlgebraOfGraphics
+const AOG = AlgebraOfGraphics
 using Arrow
 using CSV
 using Dates
 using JLD2
 using LibPQ
+using LinearAlgebra
 using Random
 using StatsBase
 
@@ -290,17 +293,28 @@ function loadfinals(; reload=false)
     @rtransform! df $"params.idx_algvar" = algvars_inv[$"params.algvar"]
 
     # Center and scale stuff that we'll regress on later.
-    @chain df begin
-        @transform! $"params.dgp.DX_std" =
+    @transform! df @astable begin
+        $"params.dgp.DX_std" =
             ($"params.dgp.DX" .- mean($"params.dgp.DX")) ./
             std($"params.dgp.DX")
-        @transform! $"params.dgp.K_std" =
+        $"params.dgp.K_std" =
             ($"params.dgp.K" .- mean($"params.dgp.K")) ./ std($"params.dgp.K")
         # Not quite std but nevermind.
-        @transform! $"params.dgp.rcm_std" =
+        $"params.dgp.rcm_std" =
             $"params.dgp.rate_coverage_min" .-
             mean($"params.dgp.rate_coverage_min")
+        $"params.dgp.K_std_sq" = $"params.dgp.K_std" .^ 2
+        $"params.dgp.K_sq_orth" =
+            $"params.dgp.K_std_sq" .-
+            (
+                dot($"params.dgp.K_std_sq", $"params.dgp.K_std") /
+                dot($"params.dgp.K_std", $"params.dgp.K_std")
+            ) .* $"params.dgp.K_std"
+        $"params.dgp.K_sq_orth_std" =
+            $"params.dgp.K_sq_orth" ./ std($"params.dgp.K_sq_orth")
     end
+
+    @assert abs(cor(df."params.dgp.K_std", df."params.dgp.K_sq_orth")) < 1e-10
 
     return df
 end

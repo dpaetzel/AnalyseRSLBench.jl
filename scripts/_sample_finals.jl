@@ -19,7 +19,8 @@ end
     idx_dgp,
     DX_std,
     K_std,
-    rcm_std;
+    rcm_std,
+    K_sq_orth_std;
     obsmodel=:gamma,
     randeffs=:full,
     prioronly=false,
@@ -57,7 +58,7 @@ end
     # Vectorized likelihood.
     log_μ =
         α[idx_algvar] .+ β_DX[idx_algvar] .* DX_std .+
-        β_K[idx_algvar] .* K_std .+ β_K2 .* K_std .^ 2 .+
+        β_K[idx_algvar] .* K_std .+ β_K2 .* K_sq_orth_std .+
         β_rcm[idx_algvar] .* rcm_std .+ u[idx_dgp]
 
     if obsmodel == :gamma
@@ -134,7 +135,8 @@ function _sample_mae(seedtrain, nsample, nchains, obsmodel, randeffs)
             df.var"params.idx_dgp",
             df.var"params.dgp.DX_std",
             df.var"params.dgp.K_std",
-            df.var"params.dgp.rcm_std";
+            df.var"params.dgp.rcm_std",
+            df.var"params.dgp.K_sq_orth_std";
             obsmodel,
             randeffs,
         ) | (; y=df[:, metric],)
