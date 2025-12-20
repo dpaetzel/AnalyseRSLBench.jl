@@ -13,14 +13,13 @@ function DrWatson._wsave(filename, ch::Chains, args...; kwargs...)
 end
 
 @model function mae_model(
-    y,
+    n_alg,
+    n_dgp,
     idx_algvar,
     idx_dgp,
     DX_std,
     K_std,
-    rcm_std,
-    n_alg,
-    n_dgp;
+    rcm_std;
     obsmodel=:gamma,
     randeffs=:full,
     prioronly=false,
@@ -53,9 +52,8 @@ end
 
     # Vectorized likelihood.
     log_μ =
-        α[idx_algvar] .+ β_DX[idx_algvar] .* DX_std[idx_dgp] .+
-        β_K[idx_algvar] .* K_std[idx_dgp] .+
-        β_rcm[idx_algvar] .* rcm_std[idx_dgp] .+ u[idx_dgp]
+        α[idx_algvar] .+ β_DX[idx_algvar] .* DX_std .+
+        β_K[idx_algvar] .* K_std .+ β_rcm[idx_algvar] .* rcm_std .+ u[idx_dgp]
 
     if obsmodel == :gamma
         μ = exp.(log_μ)
@@ -100,28 +98,6 @@ end
     end
 end
 
-"""
-Condition the model on the data.
-
-This is added as a function to reduce duplication with `analyse_finals.jl`.
-"""
-function mae_model_cond(df, metric; obsmodel, randeffs)
-    n_algvars = length(unique(df.var"params.idx_algvar"))
-    n_dgps = length(unique(df.var"params.idx_dgp"))
-    return mae_model(
-        df[:, metric],
-        df.var"params.idx_algvar",
-        df.var"params.idx_dgp",
-        df.var"params.dgp.DX_std",
-        df.var"params.dgp.K_std",
-        df.var"params.dgp.rcm_std",
-        n_algvars,
-        n_dgps;
-        obsmodel,
-        randeffs,
-    )
-end
-
 function _sample_mae(seedtrain, nsample, nchains, obsmodel, randeffs)
     # Obtained by `rand(Int)` on 2025-12-16 16:24.
     seed = 4012497519168110872
@@ -144,38 +120,19 @@ function _sample_mae(seedtrain, nsample, nchains, obsmodel, randeffs)
 
     @info "Model used:" obsmodel randeffs
 
-    # FIXME This does not work any more since I've put more options into the
-    # model.
-    if false
-        # Look at the prior.
-        prior = mae_model(
-            missing,
+    # The conditioned model.
+    model =
+        mae_model(
+            n_algvars,
+            n_dgps,
             df.var"params.idx_algvar",
             df.var"params.idx_dgp",
             df.var"params.dgp.DX_std",
             df.var"params.dgp.K_std",
-            df.var"params.dgp.rcm_std",
-            n_algvars,
-            n_dgps;
-            prioronly=true,
+            df.var"params.dgp.rcm_std";
             obsmodel,
             randeffs,
-        )
-        # One draw from the joint prior.
-        # prior()
-        # Many draws from the prior.
-        chains_prior = sample(prior, Prior(), 1000)
-        # μ is only in the gq.
-        gq = generated_quantities(prior, chains_prior)
-        println("Prior predictive check:")
-        # display(summarystats([μ for q in gq for μ in q.μ_safe]))
-        for prop in propertynames(gq[1])
-            display(summarystats([getproperty(q, prop) for q in gq]))
-        end
-    end
-
-    # The conditioned model.
-    model = mae_model_cond(df, metric; obsmodel, randeffs)
+        ) | (; y=df[:, metric],)
 
     chain = sample(
         Random.Xoshiro(seed),
