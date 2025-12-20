@@ -106,6 +106,8 @@ function diagnostics(df, chn, metric)
 end
 
 function analyse(; reload=false)
+    set_mytheme!()
+
     df = loadfinals(; reload)
 
     # Display total runtime.
@@ -148,35 +150,87 @@ function analyse(; reload=false)
     begin
         _fname(obsmodel, randeffs) =
             "chains_mae_" *
-            "gitcommit=3684f3e07b0294f965df12c7078eae76e77dc6f9_" *
+            # These were created when this was still part of RunRSLBench.jl.
+            # "gitcommit=3684f3e07b0294f965df12c7078eae76e77dc6f9_" *
+            # This was created with the indexing bug in the model.
+            # "gitcommit=a84b7de80cf66f52896e153533b2d89e060fbc7a_" *
+            # This is a working version that does not have the K^2 curvature
+            # term yet.
+            "gitcommit=ef520112340b9499e10ea1b28ccec2fa301354d5_" *
             "nchains=4_" *
             "nsample=2000_" *
             "obsmodel=$(obsmodel)_" *
             "randeffs=$(randeffs)_" *
             "seed=4012497519168110872.jld2"
 
+        # These broken, too much correlation.
+        # obsmodel, randeffs = :lognormal, :full
+        # obsmodel, randeffs = :gamma, :full
         obsmodel, randeffs = :gamma, :none
         fname = _fname(obsmodel, randeffs)
         fpath = "data/20-algorithms/sample_finals/$fname"
-        chn_mae = load_object(fpath)
+        chn = load_object(fpath)
         metric = "metrics.test.abserr.y_pred_dgp.mean.mean"
-        diagnostics(
-            df,
-            chn_mae,
-            mae_model_cond(df, metric; obsmodel, randeffs),
-            "mae",
+
+        diagnostics(df, chn, "mae")
+
+        # Assumed by the next code.
+        @assert randeffs == :none
+        # Since `randeffs == :none`, can simply use the same DGP index
+        # everywhere (since u is a vector of zeros, may as well use the first of
+        # those zeros).
+        # idx_dgp = 1
+
+        # Subsample a couple of rows from `df`, kinda stratified.
+        df_some = @chain df begin
+            @groupby Cols(
+                # "params.algorithm",
+                groupby_algvar...,
+                "params.dgp.DX",
+                "params.dgp.K",
+            )
+            combine(_, first)
+        end
+
+        n_algvars = length(unique(df.var"params.idx_algvar"))
+        n_dgps = length(unique(df.var"params.idx_dgp"))
+
+        # For each row in the original data, get a distribution over `y`
+        # according to the model.
+        chn_pred = predict(
+            mae_model(
+                n_algvars,
+                n_dgps,
+                df_some.var"params.idx_algvar",
+                df_some.var"params.idx_dgp",
+                df_some.var"params.dgp.DX_std",
+                df_some.var"params.dgp.K_std",
+                df_some.var"params.dgp.rcm_std";
+                obsmodel,
+                randeffs,
+            ),
+            chn,
         )
 
-        # Analysis 1: Look at SD across algorithms. If meaningfully nonzero,
-        # there is variance.
-        plot_sd_cross_algs(chn_mae, "β_K")
-        plot_sd_cross_algs(chn_mae, "β_rcm")
-        plot_sd_cross_algs(chn_mae, "β_DX")
+        ppc(df_some, chn_pred, metric)
 
-        # Analysis 2: Look at HDIs.
-        plot_coef(chn_mae, "β_K")
-        plot_coef(chn_mae, "β_rcm")
-        plot_coef(chn_mae, "β_DX")
+        figs = [
+            # Analysis 1: Look at SD across algorithms. If meaningfully nonzero,
+            # there is variance.
+            plot_sd_cross_algs(chn_mae, "β_K")
+            plot_sd_cross_algs(chn_mae, "β_rcm")
+            plot_sd_cross_algs(chn_mae, "β_DX")
+
+            # Analysis 2: Look at HDIs.
+            plot_coef(chn_mae, "β_K")
+            plot_coef(chn_mae, "β_rcm")
+            plot_coef(chn_mae, "β_DX")
+        ]
+
+        for fig in figs
+            display(fig)
+            println()
+        end
 
         # Analysis 3: Pairwise comparison.
         @warn "TODO Pairwise comparison"
@@ -351,8 +405,76 @@ function plot_sd_cross_algs(chn, coef)
     dfchn = DataFrame(chn)
     uiae = @chain dfchn begin
         @rselect begin
-            SD_coef = std(values(AsTable(Cols(Regex("$coef")))))
+            :SD_coef = std(values(AsTable(Cols(Regex("$coef")))))
         end
     end
     return density(uiae.SD_coef)
+end
+
+"""
+Posterior predictive checks.
+"""
+function ppc(df_some, chn_pred, metric)
+    # Shape: (nsample*nchains) × nrow(df_some).
+    y_pred = Array(chn_pred[:, ["y[$i]" for i in 1:nrow(df_some)], :])
+
+    # Get the observed values that the model was conditioned on.
+    y_obs = df_some[:, metric]
+
+    # Compute posterior predictive intervals and compare.
+    hdi = 90
+    lhdi = (1 - hdi / 100) / 2
+    uhdi = 1 - lhdi
+    ncovered = 0
+    for i in 1:nrow(df_some)
+        q = quantile(y_pred[:, i], [lhdi, 0.5, uhdi])
+        obs = y_obs[i]
+        covered = q[1] ≤ obs ≤ q[3]
+        ncovered += covered
+        if !covered
+            println(
+                "Obs $i: y=$obs, 90% CI=[$(round(q[1], digits=3)), $(round(q[3], digits=3))], covered=$covered",
+            )
+        end
+    end
+    rate_covered = round(ncovered / nrow(df_some) * 100)
+    @info "$ncovered/$(nrow(df_some)) ≈ $rate_covered % observations are " *
+          "covered by their $(hdi)% posterior predictive interval."
+
+    # Use medians of the output distributions as predictors for the next check.
+    y_pred_med = median.(eachcol(y_pred))
+
+    # Check whether there are trends in residuals for each regressor (e.g.
+    # nonlinearity I'm missing).
+    for dgpprop in
+        ["params.dgp.K", "params.dgp.DX", "params.dgp.rate_coverage_min"]
+        let df = @chain df_some begin
+                # Compute residuals.
+                @transform $"$metric.res" = y_pred_med .- $metric
+            end
+            scale = maximum(df_some[:, dgpprop]) - minimum(df_some[:, dgpprop])
+            layers =
+                AOG.mapping(
+                    dgpprop => (x -> x + randn() * 0.01 * scale),
+                    "$metric.res",
+                ) * (
+                    AOG.data(df) *
+                    AOG.mapping(;
+                        color=("params.algorithm", "params.variant") => (*),
+                    ) *
+                    AOG.visual(Scatter) +
+                    AOG.data(
+                        @chain df begin
+                            @by dgpprop $"$metric.res" =
+                                median($"$metric.res")
+                        end
+                    ) * AOG.visual(Scatter; marker=:diamond)
+                )
+            fig = AOG.draw(layers)
+            display(fig)
+            println()
+        end
+    end
+
+    return nothing
 end

@@ -20,7 +20,14 @@ using LibPQ
 using Random
 using StatsBase
 
-export hpo_dgps, loadfinals
+export @showall, hpo_dgps, loadfinals, set_mytheme!
+
+# Copied from MLFlowUtils.jl for simplicity.
+macro showall(arg)
+    return quote
+        show(stdout, "text/plain", $(esc(arg)))
+    end
+end
 
 # Copied from MLFlowUtils.jl for simplicity.
 """
@@ -44,6 +51,34 @@ function parseth(col)
             return col
         end
     end
+end
+
+# Copied from RunRSLBench/Experiments.jl for simplicity.
+function set_mytheme!()
+    # https://github.com/MakieOrg/AlgebraOfGraphics.jl/issues/245
+    AOG.set_aog_theme!()
+    update_theme!(theme_latexfonts())
+    update_theme!(
+        Theme(;
+            Axis=(;
+                xticklabelfont=:regular,
+                yticklabelfont=:regular,
+                titlefont=:bold,
+                xlabelfont=:bold,
+                ylabelfont=:bold,
+            ),
+            Legend=(; labelfont=:regular, titlefont=:bold),
+            Colorbar=(; labelfont=:regular, ticklabelfont=:regular),
+        ),
+    )
+    return update_theme!(;
+        size=(600, 400),
+        figure_padding=0,
+        # palette=(; colors=:seaborn_colorblind),
+        # https://docs.makie.org/stable/explanations/figure#Matching-figure-and-font-sizes-to-documents
+        pt_per_unit=1,
+        fontsize=12,
+    )
 end
 
 """
