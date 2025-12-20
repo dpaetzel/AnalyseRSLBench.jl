@@ -314,7 +314,8 @@ function loadfinals(; reload=false)
             $"params.dgp.K_sq_orth" ./ std($"params.dgp.K_sq_orth")
     end
 
-    @assert abs(cor(df."params.dgp.K_std", df."params.dgp.K_sq_orth")) < 1e-10
+    @assert abs(cor(df."params.dgp.K_std", df."params.dgp.K_sq_orth_std")) <
+            1e-10
 
     return df
 end
