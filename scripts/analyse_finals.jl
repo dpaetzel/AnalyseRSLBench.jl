@@ -53,8 +53,13 @@ end
 
 `metric` is a label used in the file names.
 """
-function diagnostics(df, chn, model_cond, metric)
-    @showall summarystats(chn)
+function diagnostics(df, chn, metric)
+    @info "rhat statistics for $metric\n" *
+          string(summarystats(summarystats(chn)[:, :rhat]))
+    @info "ess_bulk statistics for $metric\n" *
+          string(summarystats(summarystats(chn)[:, :ess_bulk]))
+    @info "ess_tail statistics for $metric\n" *
+          string(summarystats(summarystats(chn)[:, :ess_tail]))
 
     params = MCMCChains.names(chn, :parameters)
     fig = _mytraceplot(chn, _sample_by_prefix(params, 3))
