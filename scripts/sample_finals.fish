@@ -41,22 +41,19 @@ set deps (string join ":" $jids_setup)
 
 set -l logfile "$timestamp Sampling.csv"
 if test $metric = "mae"
-    set -l obsmodels gamma lognormal
     set -l randeffss full none
-    for obsmodel in $obsmodels
-        for randeffs in $randeffss
-            # --nodelist only works as I intend it to if --nodes=1.
-            set jobid (sbatch \
-                --nodelist=(string join "," $nodes) \
-                --nodes=1 \
-                --dependency=afterok:$deps \
-                --export=ALL,METRIC=$metric,NSAMPLE=2000,OBSMODEL=$obsmodel,RANDEFFS=$randeffs \
-                scripts/sample_finals.sbatch)
+    for randeffs in $randeffss
+        # --nodelist only works as I intend it to if --nodes=1.
+        set jobid (sbatch \
+            --nodelist=(string join "," $nodes) \
+            --nodes=1 \
+            --dependency=afterok:$deps \
+            --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs \
+            scripts/sample_finals.sbatch)
 
-            echo "Started $obsmodel $randeffs JOBID=$jobid."
-            echo "$obsmodel,$randeffs,$jobid" >> $logfile
-            sleep 1
-        end
+        echo "Started $randeffs JOBID=$jobid."
+        echo "gamma,$randeffs,$jobid" >> $logfile
+        sleep 1
     end
 else if test $metric = "nrules"
     set -l randeffss full none
@@ -71,8 +68,8 @@ else if test $metric = "nrules"
                 --export=ALL,METRIC=$metric,NSAMPLE=2000,LOGNORMALMEAN=$lognormalmean,RANDEFFS=$randeffs \
                 scripts/sample_finals.sbatch)
 
-            echo "Started $obsmodel $randeffs JOBID=$jobid."
-            echo "$obsmodel,$randeffs,$jobid" >> $logfile
+            echo "Started $randeffs $lognormalmean JOBID=$jobid."
+            echo "$randeffs,$lognormalmean,$jobid" >> $logfile
             sleep 1
         end
     end

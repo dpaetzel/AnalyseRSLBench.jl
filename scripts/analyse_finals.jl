@@ -86,7 +86,6 @@ function diagnostics(df, chn, metric)
             n_algvars,
             n_dgps;
             prioronly=true,
-            obsmodel,
             randeffs,
         )
         # One draw from the joint prior.
@@ -157,7 +156,7 @@ function analyse(; reload=false)
     df = loadfinals(; reload)
 
     begin
-        _fname(obsmodel, randeffs) =
+        _fname(randeffs) =
             "chains_mae_" *
             # These were created when this was still part of RunRSLBench.jl.
             # "gitcommit=3684f3e07b0294f965df12c7078eae76e77dc6f9_" *
@@ -171,17 +170,15 @@ function analyse(; reload=false)
             # This has the simple curvature (K^2) term.
             "gitcommit=7971bd422494513dafef8ab198e0edd8a777e605_" *
             # TODO Use non-orthogonalized *but standardized* K^2 term.
+            # "gitcommit=f7589d314a2bf2e6ccf4c1ecb9f602f8a9b33554_" *
             "nchains=4_" *
             "nsample=2000_" *
-            "obsmodel=$(obsmodel)_" *
             "randeffs=$(randeffs)_" *
             "seed=4012497519168110872.jld2"
 
         # These broken, too much correlation.
-        # obsmodel, randeffs = :lognormal, :full
-        # obsmodel, randeffs = :gamma, :full
-        obsmodel, randeffs = :gamma, :none
-        fname = _fname(obsmodel, randeffs)
+        randeffs = :none
+        fname = _fname(randeffs)
         fpath = "data/20-algorithms/sample_finals/$fname"
         chn = load_object(fpath)
         metric = "metrics.test.abserr.y_pred_dgp.mean.mean"
@@ -213,7 +210,10 @@ function analyse(; reload=false)
         # For each row in the original data, get a distribution over `y`
         # according to the model.
         chn_pred = predict(
-            mae_model(
+            genmodel(
+                # TODO Add prior parameters here (consider to instantiate the
+                # model for MAE etc. specifically or retrieve prior params from
+                # a dict?).
                 n_algvars,
                 n_dgps,
                 df_some.var"params.idx_algvar",
@@ -221,8 +221,8 @@ function analyse(; reload=false)
                 df_some.var"params.dgp.DX_std",
                 df_some.var"params.dgp.K_std",
                 df_some.var"params.dgp.rcm_std";
-                obsmodel,
                 randeffs,
+                prior=prior_mae,
             ),
             chn,
         )

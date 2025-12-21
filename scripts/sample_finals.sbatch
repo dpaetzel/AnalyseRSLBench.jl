@@ -32,7 +32,6 @@ fi
 
 
 opts=()
-[[ -n ${OBSMODEL:-} ]] && opts+=(--obsmodel="$OBSMODEL")
 [[ -n ${RANDEFFS:-} ]] && opts+=(--randeffs="$RANDEFFS")
 [[ -n ${LOGNORMALMEAN:-} ]] && opts+=(--lognormalmean="$LOGNORMALMEAN")
 

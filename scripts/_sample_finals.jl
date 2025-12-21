@@ -12,7 +12,7 @@ function DrWatson._wsave(filename, ch::Chains, args...; kwargs...)
     return save_object(filename, ch)
 end
 
-@model function mae_model(
+@model function genmodel(
     n_alg,
     n_dgp,
     idx_algvar,
@@ -21,17 +21,14 @@ end
     K_std,
     rcm_std,
     K_sq_std;
-    obsmodel=:gamma,
     randeffs=:full,
+    prior,
 )
     # Algorithm-specific parameters.
     #
-    # See `overview(df, metric)` for why these are sensible and weakly
-    # informative.
-    #
     # Modelling α[i] ~ Normal(μ_family[i], σ_family[i]) was shortly
     # considered but dropped for simplicity.
-    α ~ filldist(Normal(-1, 1.5), n_alg)
+    α ~ filldist(Normal(prior.μ_α, prior.σ_α), n_alg)
     β_DX ~ filldist(Normal(0, 1), n_alg)
     β_K ~ filldist(Normal(0, 1), n_alg)
     β_rcm ~ filldist(Normal(0, 1), n_alg)
@@ -60,44 +57,40 @@ end
         β_K[idx_algvar] .* K_std .+ β_K2 .* K_sq_std .+
         β_rcm[idx_algvar] .* rcm_std .+ u[idx_dgp]
 
-    if obsmodel == :gamma
-        μ = exp.(log_μ)
-        μ_safe = max.(μ, 1e-10)
+    μ = exp.(log_μ)
+    μ_safe = max.(μ, 1e-10)
 
-        # Algorithm-specific shape.
-        ν ~ filldist(LogNormal(4, 1), n_alg)
-        ν_safe = max.(ν, 1e-10)
+    # Algorithm-specific shape.
+    ν ~ filldist(LogNormal(prior.μ_ν, prior.σ_ν), n_alg)
+    ν_safe = max.(ν, 1e-10)
 
-        # Julia's Gamma is in shape+scale form: mean = shape × scale.
-        # I first wrote this as:
-        # y .~ Gamma.(ν_safe[idx_algvar], μ_safe ./ ν_safe[idx_algvar])
-        # But since that is not supported any more, I should switch to
-        # for i in eachindex(y, idx_algvar, μ_safe)
-        #     ν_i = ν_safe[idx_algvar[i]]
-        #     y[i] ~ Gamma(ν_i, μ_safe[i] / ν_i)
-        # end
-        # Or, even better since `product_distribution` may have better
-        # gradients than a loop:
-        ν_safe_idx = ν_safe[idx_algvar]
-        y ~ product_distribution(Gamma.(ν_safe_idx, μ_safe ./ ν_safe_idx))
-        return (; μ_safe, ν_safe)
-    elseif obsmodel == :lognormal
-        # Algorithm-specific shape.
-        σ_obs ~ filldist(Exponential(1), n_alg)
-
-        # May sample faster than Gamma.
-        #
-        # Equivalent to:
-        # log_y = log.(y)
-        # log_y .~ Normal.(log_μ, σ_obs[idx_algvar])
-        y ~ product_distribution(LogNormal.(log_μ, σ_obs[idx_algvar]))
-        return (; log_μ, σ_obs)
-    else
-        error("nonexisting obsmodel specified: $obsmodel")
-    end
+    # Julia's Gamma is in shape+scale form: mean = shape × scale.
+    # I first wrote this as:
+    # y .~ Gamma.(ν_safe[idx_algvar], μ_safe ./ ν_safe[idx_algvar])
+    # But since that is not supported any more, I should switch to
+    # for i in eachindex(y, idx_algvar, μ_safe)
+    #     ν_i = ν_safe[idx_algvar[i]]
+    #     y[i] ~ Gamma(ν_i, μ_safe[i] / ν_i)
+    # end
+    # Or, even better since `product_distribution` may have better
+    # gradients than a loop:
+    ν_safe_idx = ν_safe[idx_algvar]
+    y ~ product_distribution(Gamma.(ν_safe_idx, μ_safe ./ ν_safe_idx))
+    return (; μ_safe, ν_safe)
 end
 
-function _sample_mae(seedtrain, nsample, nchains, obsmodel, randeffs)
+# See `overview(df, metric)` for why these are sensible and weakly
+# informative.
+prior_mae = (;
+    # Prior for intercept is Normal(μ_α, σ_α).
+    μ_α=-1,
+    σ_α=1.5,
+    # Prior for algorithm dispersion is LogNormal(μ, σ).
+    μ_ν=4,
+    σ_ν=1,
+)
+
+function _sample_mae(seedtrain, nsample, nchains, randeffs)
     # Obtained by a single call of `rand(Int)` on 2025-12-16 16:24.
     seed = 4012497519168110872
 
@@ -108,14 +101,14 @@ function _sample_mae(seedtrain, nsample, nchains, obsmodel, randeffs)
 
     return _sample_model(
         "mae",
-        mae_model,
+        genmodel,
         seed,
         metric,
         seedtrain,
         nsample,
         nchains;
-        obsmodel,
         randeffs,
+        prior=prior_mae,
     )
 end
 
@@ -129,7 +122,6 @@ function _sample_model(
     nchains;
     kwargs...,
 )
-
     # Note down config at the start in case Git HEAD moves while this is
     # running.
     config = tag!(Dict(pairs((; seed, nsample, nchains, kwargs...))))
