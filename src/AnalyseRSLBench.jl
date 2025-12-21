@@ -21,10 +21,18 @@ using JLD2
 using LibPQ
 using LinearAlgebra
 using Random
+using ReverseDiff: ReverseDiff
 using StatsBase
+using Turing
 
 export @showall,
-    hpo_dgps, loadfinals, pretty, pretty_nolatex, prettyval, set_mytheme!
+    hpo_dgps,
+    loadfinals,
+    pretty,
+    pretty_nolatex,
+    prettyval,
+    sample_model,
+    set_mytheme!
 
 # Copied from MLFlowUtils.jl for simplicity.
 macro showall(arg)
@@ -357,6 +365,101 @@ function loadfinals(; reload=false)
     end
 
     return df
+end
+
+function sample_model(
+    label,
+    modelfun,
+    seed,
+    metric,
+    seedtrain,
+    nsample,
+    nchains;
+    ensureminimum=0.0,
+    kwargs...,
+)
+    # Note down config at the start in case Git HEAD moves while this is
+    # running.
+    config = tag!(Dict(pairs((; seed, nsample, nchains, kwargs...))))
+
+    df = loadfinals()
+
+    @rsubset! df string($"params.run.seedtrain") == seedtrain
+
+    n_algvars = length(unique(df.var"params.idx_algvar"))
+    n_dgps = length(unique(df.var"params.idx_dgp"))
+
+    @info "Model variant used for $metric:" kwargs...
+
+    # Sometimes the type is Union{Missing,T} when it could and should be T,
+    # presumably due to the MLflow/serialization steps.
+    disallowmissing!(df, metric)
+
+    # Epsilon hack b/c some (very few) runs achieve 0.
+    y = df[:, metric]
+    y = max.(y, ensureminimum)
+
+    # The conditioned model.
+    model =
+        modelfun(
+            n_algvars,
+            n_dgps,
+            df.var"params.idx_algvar",
+            df.var"params.idx_dgp",
+            df.var"params.dgp.DX_std",
+            df.var"params.dgp.K_std",
+            df.var"params.dgp.rcm_std",
+            df.var"params.dgp.K_sq_std";
+            kwargs...,
+        ) | (; y)
+
+    chain = sample(
+        Random.Xoshiro(seed),
+        model,
+        # NUTS() means NUTS(-1, 0.65; kwargs...)
+        #
+        # NUTS default n_adapts (used when -1) (i.e. number of warmup samples)
+        # is: min(1000, N ÷ 2). However, preliminary testing showed that I
+        # should be fine with warmup as short as 250.
+        #
+        # NUTS default δ (i.e. target acceptance rate) is: 0.65.
+        NUTS(
+            min(300, nsample ÷ 2),
+            0.65;
+            # “Pre-recorded tapes should only be used if you are absolutely
+            # certain that the sequence of operations performed in your code
+            # does not change between different executions of your model.” I AM
+            # absolutely certain, look at my model.
+            adtype=AutoReverseDiff(true),
+        ),
+        MCMCThreads(),
+        nsample,
+        nchains,
+    )
+
+    fpath = datadir(
+        "20-algorithms",
+        "sample_finals",
+        savename("chains_$label", config, "jld2"),
+    )
+    safesave(fpath, chain)
+    @info "Wrote chains to $fpath."
+
+    if false
+        @info "Performing MAP estimate …"
+        map_est = maximum_a_posteriori(model)
+        @info "Completed MAP estimate."
+
+        fpath = datadir(
+            "20-algorithms",
+            "sample_finals",
+            savename("map_$label", config, "jld2"),
+        )
+        safesave(fpath, map_est)
+        @info "Wrote MAP estimate to $fpath."
+    end
+
+    return nothing
 end
 
 end # module AnalyseRSLBench

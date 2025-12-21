@@ -6,18 +6,18 @@ include("_sample_finals.jl")
 
 @cast function mae(
     seedtrain::String;
-    nsample::Int=1000,
+    nsample::Int=2000,
     nchains::Int=4,
-    randeffs::String="full",
+    randeffs::String="none",
 )
-    _sample_mae(seedtrain, nsample, nchains, Symbol(randeffs))
+    _sample_mae(seedtrain, nsample, nchains; randeffs=Symbol(randeffs))
 
     return nothing
 end
 
 @cast function nrules(
     seedtrain::String;
-    nsample::Int=1000,
+    nsample::Int=2000,
     nchains::Int=4,
     randeffs::String="none",
     lognormalmean::Int=2,
@@ -29,6 +29,17 @@ end
         randeffs=Symbol(randeffs),
         lognormalmean,
     )
+
+    return nothing
+end
+
+@cast function d0(
+    seedtrain::String;
+    nsample::Int=2000,
+    nchains::Int=4,
+    randeffs::String="none",
+)
+    _sample_d0(seedtrain, nsample, nchains; randeffs=Symbol(randeffs))
 
     return nothing
 end

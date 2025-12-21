@@ -3,7 +3,6 @@
 using Arrow
 using JLD2
 using Random
-using ReverseDiff: ReverseDiff
 using Turing
 
 using AnalyseRSLBench
@@ -21,7 +20,7 @@ end
     K_std,
     rcm_std,
     K_sq_std;
-    randeffs=:full,
+    randeffs=:none,
     prior,
 )
     # Algorithm-specific parameters.
@@ -79,7 +78,7 @@ end
     return (; μ_safe, ν_safe)
 end
 
-# See `overview(df, metric)` for why these are sensible and weakly
+# See `analyse_prior("metrics.…")` for why these are sensible and weakly
 # informative.
 prior_mae = (;
     # Prior for intercept is Normal(μ_α, σ_α).
@@ -90,7 +89,7 @@ prior_mae = (;
     σ_ν=1,
 )
 
-function _sample_mae(seedtrain, nsample, nchains, randeffs)
+function _sample_mae(seedtrain, nsample, nchains; randeffs=:none)
     # Obtained by a single call of `rand(Int)` on 2025-12-16 16:24.
     seed = 4012497519168110872
 
@@ -99,7 +98,7 @@ function _sample_mae(seedtrain, nsample, nchains, randeffs)
     # Check whether the Gamma was parametrized correctly.
     @assert mean(Gamma(2.0, 3.0 / 2.0)) == 3.0
 
-    return _sample_model(
+    return sample_model(
         "mae",
         genmodel,
         seed,
@@ -112,94 +111,37 @@ function _sample_mae(seedtrain, nsample, nchains, randeffs)
     )
 end
 
-function _sample_model(
-    label,
-    modelfun,
-    seed,
-    metric,
-    seedtrain,
-    nsample,
-    nchains;
-    kwargs...,
+# See `analyse_prior("metrics.dissim")` for why these are sensible and weakly
+# informative.
+prior_d0 = (;
+    # Prior for intercept is Normal(μ_α, σ_α).
+    μ_α=1,
+    σ_α=1.5,
+    # Prior for algorithm dispersion is LogNormal(μ, σ).
+    μ_ν=3,
+    σ_ν=1,
 )
-    # Note down config at the start in case Git HEAD moves while this is
-    # running.
-    config = tag!(Dict(pairs((; seed, nsample, nchains, kwargs...))))
 
-    df = loadfinals()
+function _sample_d0(seedtrain, nsample, nchains; randeffs=:none)
+    # Obtained by a single call of `rand(Int)` on 2025-12-21 17:14.
+    seed = 860965128475033195
 
-    @rsubset! df string($"params.run.seedtrain") == seedtrain
+    metric = "metrics.dissim"
 
-    n_algvars = length(unique(df.var"params.idx_algvar"))
-    n_dgps = length(unique(df.var"params.idx_dgp"))
-
-    @info "Model variant used for $metric:" kwargs...
-
-    # Sometimes the type is Union{Missing,T} when it could and should be T,
-    # presumably due to the MLflow/serialization steps.
-    disallowmissing!(df, metric)
-
-    # The conditioned model.
-    model =
-        modelfun(
-            n_algvars,
-            n_dgps,
-            df.var"params.idx_algvar",
-            df.var"params.idx_dgp",
-            df.var"params.dgp.DX_std",
-            df.var"params.dgp.K_std",
-            df.var"params.dgp.rcm_std",
-            df.var"params.dgp.K_sq_std";
-            kwargs...,
-        ) | (; y=df[:, metric],)
-
-    chain = sample(
-        Random.Xoshiro(seed),
-        model,
-        # NUTS() means NUTS(-1, 0.65; kwargs...)
-        #
-        # NUTS default n_adapts (used when -1) (i.e. number of warmup samples)
-        # is: min(1000, N ÷ 2). However, preliminary testing showed that I
-        # should be fine with warmup as short as 250.
-        #
-        # NUTS default δ (i.e. target acceptance rate) is: 0.65.
-        NUTS(
-            min(300, nsample ÷ 2),
-            0.65;
-            # “Pre-recorded tapes should only be used if you are absolutely
-            # certain that the sequence of operations performed in your code
-            # does not change between different executions of your model.” I AM
-            # absolutely certain, look at my model.
-            adtype=AutoReverseDiff(true),
-        ),
-        MCMCThreads(),
+    return sample_model(
+        "d0",
+        genmodel,
+        seed,
+        metric,
+        seedtrain,
         nsample,
-        nchains,
+        nchains;
+        # Since the next smallest value is 0.019…, this is still by far small
+        # enough (and less extreme on the log scale than 1e-10 or something).
+        ensureminimum=1e-6,
+        randeffs,
+        prior=prior_d0,
     )
-
-    fpath = datadir(
-        "20-algorithms",
-        "sample_finals",
-        savename("chains_$label", config, "jld2"),
-    )
-    safesave(fpath, chain)
-    @info "Wrote chains to $fpath."
-
-    if false
-        @info "Performing MAP estimate …"
-        map_est = maximum_a_posteriori(model)
-        @info "Completed MAP estimate."
-
-        fpath = datadir(
-            "20-algorithms",
-            "sample_finals",
-            savename("map_$label", config, "jld2"),
-        )
-        safesave(fpath, map_est)
-        @info "Wrote MAP estimate to $fpath."
-    end
-
-    return nothing
 end
 
 @model function nrules_model(

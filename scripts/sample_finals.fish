@@ -51,8 +51,8 @@ if test $metric = "mae"
             --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs \
             scripts/sample_finals.sbatch)
 
-        echo "Started $randeffs JOBID=$jobid."
-        echo "gamma,$randeffs,$jobid" >> $logfile
+        echo "Started $metric $randeffs JOBID=$jobid."
+        echo "$metric,gamma,$randeffs,$jobid" >> $logfile
         sleep 1
     end
 else if test $metric = "nrules"
@@ -68,10 +68,25 @@ else if test $metric = "nrules"
                 --export=ALL,METRIC=$metric,NSAMPLE=2000,LOGNORMALMEAN=$lognormalmean,RANDEFFS=$randeffs \
                 scripts/sample_finals.sbatch)
 
-            echo "Started $randeffs $lognormalmean JOBID=$jobid."
-            echo "$randeffs,$lognormalmean,$jobid" >> $logfile
+            echo "Started $metric $randeffs $lognormalmean JOBID=$jobid."
+            echo "$metric,$randeffs,$lognormalmean,$jobid" >> $logfile
             sleep 1
         end
+    end
+else if test $metric = "d0"
+    set -l randeffss full none
+    for randeffs in $randeffss
+        # --nodelist only works as I intend it to if --nodes=1.
+        set jobid (sbatch \
+            --nodelist=(string join "," $nodes) \
+            --nodes=1 \
+            --dependency=afterok:$deps \
+            --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs \
+            scripts/sample_finals.sbatch)
+
+        echo "Started $metric $randeffs JOBID=$jobid."
+        echo "$metric,$randeffs,$lognormalmean,$jobid" >> $logfile
+        sleep 1
     end
 else
     echo "Unsupported metric: $metric"
