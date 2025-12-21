@@ -110,6 +110,19 @@ function analyse(; reload=false)
 
     df = loadfinals(; reload)
 
+    begin
+        for metric in [
+            "metrics.test.abserr.y_pred_dgp.mean.mean",
+            "metrics.nrules_incldefault",
+            "metrics.dissim",
+        ]
+            # Show an overview for rough prior range calibration.
+            overview(df, "metrics.test.abserr.y_pred_dgp.mean.mean")
+            overview(df, "metrics.nrules_incldefault")
+            overview(df, "metrics.dissim")
+        end
+    end
+
     # Display total runtime.
     display(
         @chain df begin
@@ -268,11 +281,6 @@ function analyse(; reload=false)
     display(fig)
     println()
 
-    # Show an overview for rough prior range calibration.
-    overview(df, "metrics.test.abserr.y_pred_dgp.mean.mean")
-    overview(df, "metrics.nrules_nondefault")
-    overview(df, "metrics.dissim")
-
     Main.@infiltrate
     error("Infiltrated")
 
@@ -293,6 +301,28 @@ function analyse(; reload=false)
     error("Infiltrated")
 
     return nothing
+end
+
+function _checkdispersion(df, metric="metrics.nrules_incldefault")
+    @info "Distribution of CV values for each algvar×DGP combination for $metric:"
+    let df = @chain df begin
+            @by Cols(groupby_dgp, groupby_algvar) @astable begin
+                :μ = mean($metric)
+                :σ = std($metric)
+                :CV = :σ ./ :μ
+            end
+        end
+
+        # Plot with Poisson reference
+        fig = Figure()
+        ax = Axis(fig[1, 1]; xlabel="Cell mean", ylabel="CV")
+        scatter!(ax, df.μ, df.CV; alpha=0.3)
+        μ_range = LinRange(0, maximum(df.μ), 100)
+        lines!(ax, μ_range, 1 ./ sqrt.(μ_range); color=:red, label="Poisson")
+        axislegend(ax)
+        display(fig)
+        println()
+    end
 end
 
 function overview(df, metric)

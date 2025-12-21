@@ -25,22 +25,16 @@ if [[ -z "$NSAMPLE" ]]; then
 fi
 
 
-if [[ -z "$OBSMODEL" ]]; then
-    echo "Slurm ERROR: Must provide OBSMODEL in environment." 1>&2
-    exit 1
-fi
-
-
-if [[ -z "$RANDEFFS" ]]; then
-    echo "Slurm ERROR: Must provide RANDEFFS in environment." 1>&2
+if [[ -z "$METRIC" ]]; then
+    echo "Slurm ERROR: Must provide METRIC in environment." 1>&2
     exit 1
 fi
 
 
 opts=()
-# [[ ${NOMLFLOW:-0} == 1 ]] && opts+=(--nomlflow)
-# [[ ${LARGERN:-0} == 1 ]] && opts+=(--largerN)
-# [[ -n ${IDXREPSTART:-} ]] && opts+=(--idx-rep-start="$IDXREPSTART")
+[[ -n ${OBSMODEL:-} ]] && opts+=(--obsmodel="$OBSMODEL")
+[[ -n ${RANDEFFS:-} ]] && opts+=(--randeffs="$RANDEFFS")
+[[ -n ${LOGNORMALMEAN:-} ]] && opts+=(--lognormalmean="$LOGNORMALMEAN")
 
 
 # Circumvent weird bug because of XDG_RUNTIME_DIR pointing to unwritable folder.
@@ -51,10 +45,8 @@ srun nix develop --impure --command \
     j. \
     --threads=8 \
     scripts/sample_finals.jl \
-    mae \
+    "$METRIC" \
     "${opts[@]}" \
     --nsample="$NSAMPLE" \
     --nchains=4 \
-    --obsmodel="$OBSMODEL" \
-    --randeffs="$RANDEFFS" \
     "100"

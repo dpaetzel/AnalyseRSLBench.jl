@@ -22,4 +22,22 @@ include("_sample_finals.jl")
     return nothing
 end
 
+@cast function nrules(
+    seedtrain::String;
+    nsample::Int=1000,
+    nchains::Int=4,
+    randeffs::String="none",
+    lognormalmean::Int=2,
+)
+    _sample_nrules(
+        seedtrain,
+        nsample,
+        nchains;
+        randeffs=Symbol(randeffs),
+        lognormalmean,
+    )
+
+    return nothing
+end
+
 Comonicon.@main
