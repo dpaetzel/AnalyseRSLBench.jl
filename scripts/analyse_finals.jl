@@ -156,7 +156,12 @@ function analyse(; reload=false)
             # "gitcommit=a84b7de80cf66f52896e153533b2d89e060fbc7a_" *
             # This is a working version that does not have the K^2 curvature
             # term yet.
-            "gitcommit=ef520112340b9499e10ea1b28ccec2fa301354d5_" *
+            # "gitcommit=ef520112340b9499e10ea1b28ccec2fa301354d5_" *
+            # This has the orthogonalized curvature term.
+            # "gitcommit=48f987985b2148bf11229451ed690568e122ad1f_" *
+            # This has the simple curvature (K^2) term.
+            "gitcommit=7971bd422494513dafef8ab198e0edd8a777e605_" *
+            # TODO Use non-orthogonalized *but standardized* K^2 term.
             "nchains=4_" *
             "nsample=2000_" *
             "obsmodel=$(obsmodel)_" *
@@ -441,40 +446,87 @@ function ppc(df_some, chn_pred, metric)
     @info "$ncovered/$(nrow(df_some)) ≈ $rate_covered % observations are " *
           "covered by their $(hdi)% posterior predictive interval."
 
-    # Use medians of the output distributions as predictors for the next check.
+    # Use medians of the output distributions as predictors for the next checks.
     y_pred_med = median.(eachcol(y_pred))
+    # Compute residuals.
+    @transform! df_some $"$metric.res" = y_pred_med .- $metric
 
     # Check whether there are trends in residuals for each regressor (e.g.
     # nonlinearity I'm missing).
     for dgpprop in
         ["params.dgp.K", "params.dgp.DX", "params.dgp.rate_coverage_min"]
-        let df = @chain df_some begin
-                # Compute residuals.
-                @transform $"$metric.res" = y_pred_med .- $metric
-            end
-            scale = maximum(df_some[:, dgpprop]) - minimum(df_some[:, dgpprop])
-            layers =
-                AOG.mapping(
-                    dgpprop => (x -> x + randn() * 0.01 * scale),
-                    "$metric.res",
-                ) * (
-                    AOG.data(df) *
-                    AOG.mapping(;
-                        color=("params.algorithm", "params.variant") => (*),
-                    ) *
-                    AOG.visual(Scatter) +
-                    AOG.data(
-                        @chain df begin
-                            @by dgpprop $"$metric.res" =
-                                median($"$metric.res")
-                        end
-                    ) * AOG.visual(Scatter; marker=:diamond)
-                )
-            fig = AOG.draw(layers)
-            display(fig)
-            println()
-        end
+        scale = maximum(df_some[:, dgpprop]) - minimum(df_some[:, dgpprop])
+        xticks = unique(df_some[:, dgpprop])
+        layers = (
+            AOG.mapping(
+                dgpprop => (x -> x + randn() * 0.01 * scale),
+                "$metric.res",
+            ) *
+            AOG.data(df_some) *
+            AOG.mapping(;
+                color=("params.algorithm", "params.variant") =>
+                    ((a, v) -> "$a $v"),
+                # color="params.variant",
+                # marker="params.algorithm",
+            ) *
+            AOG.visual(Scatter) +
+            AOG.mapping(dgpprop, "$metric.res") *
+            AOG.data(@chain df_some begin
+                    @by dgpprop $"$metric.res" = median($"$metric.res")
+                end) *
+            AOG.visual(Scatter; marker=:hline, markersize=(50, 12))
+        )
+        fig = AOG.draw(
+            layers,
+            AOG.scales(; Color=(; palette=:tab20));
+            axis=(;
+                ylabel=L"\textbf{Residual} ($%$(pretty_nolatex(metric))$)",
+                xlabel=pretty(Symbol(dgpprop[12:end])),
+                xticks,
+            ),
+        )
+        display(fig)
+        println()
     end
+
+    # Residuals by algorithm: Box plots of residuals grouped by algorithm. If
+    # one algorithm has systematically biased predictions, the model is missing
+    # something algorithm-specific.
+    layers =
+        AOG.data(@orderby df_some $"params.algorithm") *
+        AOG.mapping(
+            ("params.algorithm", "params.variant") => ((a, v) -> "$a $v"),
+            "$metric.res",
+        ) *
+        AOG.visual(BoxPlot)
+    fig = AOG.draw(
+        layers;
+        axis=(;
+            xticklabelrotation=pi / 4,
+            ylabel=L"\textbf{Residual} ($%$(pretty_nolatex(metric))$)",
+            xlabel="Algorithm variant",
+        ),
+    )
+    display(fig)
+    println()
+
+    # Tail behavior: The Gamma assumption implies a specific skewness. Check
+    # whether extreme observations appear more/less often than predicted.
+    #
+    # Probability integral transform (PIT). For each observation, compute where
+    # it falls in its posterior predictive CDF. If the model is correct, these
+    # values should be Uniform(0,1).
+    #
+    # https://avehtari.github.io/BDA_R_demos/demos_ch6/demo6_4.html
+    #
+    # Tail area probabilities of marginal predictive distributions, aka
+    # probability integral transformation (PIT).
+    pit_values = [mean(y_pred[:, i] .≤ y_obs[i]) for i in 1:length(y_obs)]
+    fig = Figure()
+    ax = Axis(fig[1, 1]; xlabel="Predictive quantile", ylabel="Count")
+    hist!(ax, pit_values; bins=10)
+    display(fig)
+    println()
 
     return nothing
 end

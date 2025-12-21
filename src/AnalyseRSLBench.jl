@@ -23,7 +23,8 @@ using LinearAlgebra
 using Random
 using StatsBase
 
-export @showall, hpo_dgps, loadfinals, set_mytheme!
+export @showall,
+    hpo_dgps, loadfinals, pretty, pretty_nolatex, prettyval, set_mytheme!
 
 # Copied from MLFlowUtils.jl for simplicity.
 macro showall(arg)
@@ -83,6 +84,52 @@ function set_mytheme!()
         fontsize=12,
     )
 end
+
+# Copied from RunRSLBench/Plots.jl for simplicity.
+prettydict = Dict(
+    :DX => raw"D_\mathcal{X}",
+    :rate_coverage_min => raw"r_{\text{cov min}}",
+    :K => raw"K",
+    # :spread_min => raw"s_{\text{min}}",
+    :mean_beta => raw"\mu_s",
+    :rate_var_beta => raw"\sigma_s^2",
+    :rate_overlap => raw"r_{\text{over}}",
+    :a => raw"\alpha_s",
+    :b => raw"\beta_s",
+    # :mean_spread => raw"s_{\text{min}} + \mu_s",
+    :volume_mean => raw"\overline{V}",
+    :rate_coverage => raw"r_{\text{cov}}",
+    :spread_d => raw"\sigma_{d}",
+    # XCSF parameters.
+    :nu => raw"\nu",
+    :e0 => raw"\epsilon_0",
+    :beta => raw"\beta",
+    :factor_theta_sub => raw"c_{\theta_\text{sub}}",
+    :condition_spread_min => raw"s_{0}",
+    :fastprune_threshold_factor => raw"c_{\text{prune}}",
+    # DT parameters.
+    :min_samples_leaf => raw"n_\text{min samples leaf}",
+    :min_samples_split => raw"n_\text{min samples split}",
+    :max_leaf_nodes => raw"n_\text{max leaves}",
+    :ext_rate_ccp_alpha => raw"r_\text{ccp \alpha}",
+    :ext_logq_min_impurity_decrease => raw"q_\text{min impurity decrease}",
+    :ext_min_samples_split_above_minimum =>
+        raw"n_\text{min samples split > min}",
+    # MGA parameters.
+    :recomb_rate => raw"p_\text{X}",
+    :mutate_p_struct => raw"p_\mu^{(\text{struct})}",
+    :mutate_rate_std_wiggles => raw"r_{\sigma \text{wiggle}}",
+    :mutate_p_copy => raw"p_\mu^{(\text{copy})}",
+    :mutate_ncopies => raw"n_\mu^{(\text{copy})}",
+    :fiteval => "Fitness Function",
+    "NegAIC" => "AICc",
+    "WeightedSum" => "MAE with Soft-capped Rule Penalty",
+    "metrics.test.abserr.y_pred_dgp.mean.mean" => raw"MAE^{(\text{obs})}",
+)
+pretty_nolatex(var) = prettydict[var]
+pretty(var) = L"%$(prettydict[var])"
+prettyval(var, val) = L"%$(prettydict[var]) = %$val"
+prettyval(var) = val -> L"%$(prettydict[var]) = %$val"
 
 """
 Note that this will raise warnings because the present package does not depend
