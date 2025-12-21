@@ -303,19 +303,11 @@ function loadfinals(; reload=false)
         $"params.dgp.rcm_std" =
             $"params.dgp.rate_coverage_min" .-
             mean($"params.dgp.rate_coverage_min")
-        $"params.dgp.K_std_sq" = $"params.dgp.K_std" .^ 2
-        $"params.dgp.K_sq_orth" =
-            $"params.dgp.K_std_sq" .-
-            (
-                dot($"params.dgp.K_std_sq", $"params.dgp.K_std") /
-                dot($"params.dgp.K_std", $"params.dgp.K_std")
-            ) .* $"params.dgp.K_std"
-        $"params.dgp.K_sq_orth_std" =
-            $"params.dgp.K_sq_orth" ./ std($"params.dgp.K_sq_orth")
+        $"params.dgp.K_sq" = $"params.dgp.K" .^ 2
+        $"params.dgp.K_sq_std" =
+            ($"params.dgp.K_sq" .- mean($"params.dgp.K_sq")) ./
+            std($"params.dgp.K_sq")
     end
-
-    @assert abs(cor(df."params.dgp.K_std", df."params.dgp.K_sq_orth_std")) <
-            1e-10
 
     return df
 end
