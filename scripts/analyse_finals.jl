@@ -105,23 +105,13 @@ function diagnostics(df, chn, metric)
     return nothing
 end
 
-function analyse(; reload=false)
+function analyse_prior(metric; reload=false)
     set_mytheme!()
 
     df = loadfinals(; reload)
 
-    begin
-        for metric in [
-            "metrics.test.abserr.y_pred_dgp.mean.mean",
-            "metrics.nrules_incldefault",
-            "metrics.dissim",
-        ]
-            # Show an overview for rough prior range calibration.
-            overview(df, "metrics.test.abserr.y_pred_dgp.mean.mean")
-            overview(df, "metrics.nrules_incldefault")
-            overview(df, "metrics.dissim")
-        end
-    end
+    # Show an overview for rough prior range calibration.
+    overview(df, metric)
 
     # Display total runtime.
     display(
@@ -139,7 +129,7 @@ function analyse(; reload=false)
         display(
             @chain df begin
                 @by Cols(groupby_dgp) begin
-                    :μ = mean($"metrics.test.abserr.y_pred_dgp.mean.mean")
+                    :μ = mean($metric)
                 end
                 @by Cols(groupby_grid) begin
                     :σ_within_grid_point = std(:μ)
@@ -151,7 +141,7 @@ function analyse(; reload=false)
         # Variation in MAE across all DGPs.
         display(@chain df begin
             @by Cols(groupby_dgp) begin
-                :μ = mean($"metrics.test.abserr.y_pred_dgp.mean.mean")
+                :μ = mean($metric)
             end
             @combine begin
                 :μ_global = mean(:μ)
@@ -159,6 +149,12 @@ function analyse(; reload=false)
             end
         end)
     end
+end
+
+function analyse(; reload=false)
+    set_mytheme!()
+
+    df = loadfinals(; reload)
 
     begin
         _fname(obsmodel, randeffs) =
