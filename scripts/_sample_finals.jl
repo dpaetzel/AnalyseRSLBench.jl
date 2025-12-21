@@ -108,27 +108,51 @@ function _sample_mae(seedtrain, nsample, nchains, obsmodel, randeffs)
     # Obtained by `rand(Int)` on 2025-12-16 16:24.
     seed = 4012497519168110872
 
-    # Note down config at the start in case Git HEAD moves while this is
-    # running.
-    config = tag!(Dict(pairs((; seed, nsample, nchains, randeffs, obsmodel))))
-
-    df = loadfinals()
-
-    @rsubset! df string($"params.run.seedtrain") == seedtrain
-
     metric = "metrics.test.abserr.y_pred_dgp.mean.mean"
 
     # Check whether the Gamma was parametrized correctly.
     @assert mean(Gamma(2.0, 3.0 / 2.0)) == 3.0
 
+    return _sample_model(
+        "mae",
+        mae_model,
+        seed,
+        metric,
+        seedtrain,
+        nsample,
+        nchains;
+        obsmodel,
+        randeffs,
+    )
+end
+
+function _sample_model(
+    label,
+    modelfun,
+    seed,
+    metric,
+    seedtrain,
+    nsample,
+    nchains;
+    kwargs...,
+)
+
+    # Note down config at the start in case Git HEAD moves while this is
+    # running.
+    config = tag!(Dict(pairs((; seed, nsample, nchains, kwargs...))))
+
+    df = loadfinals()
+
+    @rsubset! df string($"params.run.seedtrain") == seedtrain
+
     n_algvars = length(unique(df.var"params.idx_algvar"))
     n_dgps = length(unique(df.var"params.idx_dgp"))
 
-    @info "Model used:" obsmodel randeffs
+    @info "Model variant used for $metric:" kwargs...
 
     # The conditioned model.
     model =
-        mae_model(
+        modelfun(
             n_algvars,
             n_dgps,
             df.var"params.idx_algvar",
@@ -137,8 +161,7 @@ function _sample_mae(seedtrain, nsample, nchains, obsmodel, randeffs)
             df.var"params.dgp.K_std",
             df.var"params.dgp.rcm_std",
             df.var"params.dgp.K_sq_std";
-            obsmodel,
-            randeffs,
+            kwargs...,
         ) | (; y=df[:, metric],)
 
     chain = sample(
@@ -168,7 +191,7 @@ function _sample_mae(seedtrain, nsample, nchains, obsmodel, randeffs)
     fpath = datadir(
         "20-algorithms",
         "sample_finals",
-        savename("chains_mae", config, "jld2"),
+        savename("chains_$label", config, "jld2"),
     )
     safesave(fpath, chain)
     @info "Wrote chains to $fpath."
@@ -181,7 +204,7 @@ function _sample_mae(seedtrain, nsample, nchains, obsmodel, randeffs)
         fpath = datadir(
             "20-algorithms",
             "sample_finals",
-            savename("map_mae", config, "jld2"),
+            savename("map_$label", config, "jld2"),
         )
         safesave(fpath, map_est)
         @info "Wrote MAP estimate to $fpath."
