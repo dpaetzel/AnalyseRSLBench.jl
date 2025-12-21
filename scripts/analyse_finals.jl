@@ -104,10 +104,14 @@ function diagnostics(df, chn, metric)
     return nothing
 end
 
-function analyse_prior(metric; reload=false)
+cv_to_ν(::Type{Gamma}, cv) = 1 / cv^2
+
+function analyse_prior(metric; transform=identity, reload=false)
     set_mytheme!()
 
     df = loadfinals(; reload)
+
+    @rtransform! df $metric = transform($metric)
 
     # Show an overview for rough prior range calibration.
     overview(df, metric)

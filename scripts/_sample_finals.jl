@@ -144,6 +144,68 @@ function _sample_d0(seedtrain, nsample, nchains; randeffs=:none)
     )
 end
 
+prior_sum_min_dgp2model = (;
+    # Prior for intercept is Normal(μ_α, σ_α).
+    μ_α=0.5,
+    σ_α=1.0,
+    # Prior for algorithm dispersion is LogNormal(μ, σ).
+    μ_ν=5.5,
+    σ_ν=2.0,
+)
+
+function _sample_sum_min_dgp2model(seedtrain, nsample, nchains; randeffs=:none)
+    # Obtained by a single call of `rand(Int)` on 2025-12-21 20:30.
+    seed = 2156050004313247595
+
+    metric = "metrics.dissim.sum_min_dgp2model"
+
+    return sample_model(
+        "sum_min_dgp2model",
+        genmodel,
+        seed,
+        metric,
+        seedtrain,
+        nsample,
+        nchains;
+        # Since the next smallest value is 0.019…, this is still by far small
+        # enough (and less extreme on the log scale than 1e-10 or something).
+        ensureminimum=1e-6,
+        randeffs,
+        prior=prior_sum_min_dgp2model,
+    )
+end
+
+prior_sum_min_model2dgp = (;
+    # Prior for intercept is Normal(μ_α, σ_α).
+    μ_α=1.5,
+    σ_α=1.0,
+    # Prior for algorithm dispersion is LogNormal(μ, σ).
+    μ_ν=3.0,
+    σ_ν=1.0,
+)
+
+function _sample_sum_min_model2dgp(seedtrain, nsample, nchains; randeffs=:none)
+    # Obtained by a single call of `rand(Int)` on 2025-12-21 20:51.
+    seed = 7982649321409081343
+
+    metric = "metrics.dissim.sum_min_model2dgp"
+
+    return sample_model(
+        "sum_min_model2dgp",
+        genmodel,
+        seed,
+        metric,
+        seedtrain,
+        nsample,
+        nchains;
+        # Since the next smallest value is 0.019…, this is still by far small
+        # enough (and less extreme on the log scale than 1e-10 or something).
+        ensureminimum=1e-6,
+        randeffs,
+        prior=prior_sum_min_model2dgp,
+    )
+end
+
 @model function nrules_model(
     n_alg,
     n_dgp,

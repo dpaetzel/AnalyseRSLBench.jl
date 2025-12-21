@@ -44,4 +44,36 @@ end
     return nothing
 end
 
+@cast function sum_min_model2dgp(
+    seedtrain::String;
+    nsample::Int=2000,
+    nchains::Int=4,
+    randeffs::String="none",
+)
+    _sample_sum_min_model2dgp(
+        seedtrain,
+        nsample,
+        nchains;
+        randeffs=Symbol(randeffs),
+    )
+
+    return nothing
+end
+
+@cast function sum_min_dgp2model(
+    seedtrain::String;
+    nsample::Int=2000,
+    nchains::Int=4,
+    randeffs::String="none",
+)
+    _sample_sum_min_dgp2model(
+        seedtrain,
+        nsample,
+        nchains;
+        randeffs=Symbol(randeffs),
+    )
+
+    return nothing
+end
+
 Comonicon.@main

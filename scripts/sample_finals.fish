@@ -89,5 +89,18 @@ else if test $metric = "d0"
         sleep 1
     end
 else
-    echo "Unsupported metric: $metric"
+    set -l randeffss none
+    for randeffs in $randeffss
+        # --nodelist only works as I intend it to if --nodes=1.
+        set jobid (sbatch \
+            --nodelist=(string join "," $nodes) \
+            --nodes=1 \
+            --dependency=afterok:$deps \
+            --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs \
+            scripts/sample_finals.sbatch)
+
+        echo "Started $metric $randeffs JOBID=$jobid."
+        echo "$metric,$randeffs,$lognormalmean,$jobid" >> $logfile
+        sleep 1
+    end
 end
