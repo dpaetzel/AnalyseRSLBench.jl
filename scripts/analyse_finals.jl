@@ -188,13 +188,14 @@ function analyse(; reload=false)
 
         # Subsample a couple of rows from `df`, kinda stratified.
         df_some = @chain df begin
+            shuffle(_)
             @groupby Cols(
                 # "params.algorithm",
                 groupby_algvar...,
                 "params.dgp.DX",
                 "params.dgp.K",
             )
-            combine(_, first)
+            combine(_, x -> first(x, 3))
         end
 
         n_algvars = length(unique(df.var"params.idx_algvar"))
@@ -219,17 +220,22 @@ function analyse(; reload=false)
 
         ppc(df_some, chn_pred, metric)
 
+        Main.@infiltrate
+        error("Infiltrated")
+
         figs = [
             # Analysis 1: Look at SD across algorithms. If meaningfully nonzero,
             # there is variance.
-            plot_sd_cross_algs(chn_mae, "β_K")
-            plot_sd_cross_algs(chn_mae, "β_rcm")
-            plot_sd_cross_algs(chn_mae, "β_DX")
+            plot_sd_cross_algs(chn, "β_K")
+            plot_sd_cross_algs(chn, "β_K2")
+            plot_sd_cross_algs(chn, "β_rcm")
+            plot_sd_cross_algs(chn, "β_DX")
 
             # Analysis 2: Look at HDIs.
-            plot_coef(chn_mae, "β_K")
-            plot_coef(chn_mae, "β_rcm")
-            plot_coef(chn_mae, "β_DX")
+            plot_coef(chn, "β_K")
+            plot_coef(chn, "β_K2")
+            plot_coef(chn, "β_rcm")
+            plot_coef(chn, "β_DX")
         ]
 
         for fig in figs
