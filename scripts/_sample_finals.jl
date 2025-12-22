@@ -297,7 +297,7 @@ function _sample_nrules(
 
     metric = "metrics.nrules_incldefault"
 
-    return _sample_model(
+    return sample_model(
         "nrules",
         nrules_model,
         seed,
