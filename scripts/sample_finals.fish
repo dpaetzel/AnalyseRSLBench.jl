@@ -13,7 +13,7 @@ set -l nodes oc222 oc226 oc-compute03
 
 set -l timestamp (date '+%F %T')
 
-set -l cmd_setup 'nix develop --impure --command julia --project=. --eval "\
+set -l cmd_setup 'nix develop --impure --command julia --startup-file=no --project=. --eval "\
     using Pkg;\
     Pkg.resolve();\
     Pkg.instantiate();\
