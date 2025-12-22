@@ -9,8 +9,15 @@ include("_sample_finals.jl")
     nsample::Int=2000,
     nchains::Int=4,
     randeffs::String="none",
+    altprior::Bool=false,
 )
-    _sample_mae(seedtrain, nsample, nchains; randeffs=Symbol(randeffs))
+    _sample_mae(
+        seedtrain,
+        nsample,
+        nchains;
+        randeffs=Symbol(randeffs),
+        altprior,
+    )
 
     return nothing
 end
@@ -21,6 +28,7 @@ end
     nchains::Int=4,
     randeffs::String="none",
     lognormalmean::Int=2,
+    altprior::Bool=false,
 )
     _sample_nrules(
         seedtrain,
@@ -38,8 +46,15 @@ end
     nsample::Int=2000,
     nchains::Int=4,
     randeffs::String="none",
+    altprior::Bool=false,
 )
-    _sample_d0(seedtrain, nsample, nchains; randeffs=Symbol(randeffs))
+    _sample_d0(
+        seedtrain,
+        nsample,
+        nchains;
+        randeffs=Symbol(randeffs),
+        altprior,
+    )
 
     return nothing
 end
@@ -49,12 +64,14 @@ end
     nsample::Int=2000,
     nchains::Int=4,
     randeffs::String="none",
+    altprior::Bool=false,
 )
     _sample_sum_min_model2dgp(
         seedtrain,
         nsample,
         nchains;
         randeffs=Symbol(randeffs),
+        altprior,
     )
 
     return nothing
@@ -65,12 +82,14 @@ end
     nsample::Int=2000,
     nchains::Int=4,
     randeffs::String="none",
+    altprior::Bool=false,
 )
     _sample_sum_min_dgp2model(
         seedtrain,
         nsample,
         nchains;
         randeffs=Symbol(randeffs),
+        altprior,
     )
 
     return nothing

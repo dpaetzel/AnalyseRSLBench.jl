@@ -1,5 +1,6 @@
 # Copyright (C) 2025 David Pätzel <david.paetzel@posteo.de>
 # SPDX-License-Identifier: GPL-3.0-only
+using Accessors
 using Arrow
 using JLD2
 using Random
@@ -82,14 +83,28 @@ end
 # informative.
 prior_mae = (;
     # Prior for intercept is Normal(μ_α, σ_α).
-    μ_α=-1,
+    μ_α=-1.0,
     σ_α=1.5,
     # Prior for algorithm dispersion is LogNormal(μ, σ).
-    μ_ν=4,
-    σ_ν=1,
+    μ_ν=4.0,
+    σ_ν=1.0,
+)
+prior_mae2 = (;
+    # Prior for intercept is Normal(μ_α, σ_α).
+    μ_α=-1.0,
+    σ_α=3.0,
+    # Prior for algorithm dispersion is LogNormal(μ, σ).
+    μ_ν=4.0,
+    σ_ν=2.0,
 )
 
-function _sample_mae(seedtrain, nsample, nchains; randeffs=:none)
+function _sample_mae(
+    seedtrain,
+    nsample,
+    nchains;
+    randeffs=:none,
+    altprior=false,
+)
     # Obtained by a single call of `rand(Int)` on 2025-12-16 16:24.
     seed = 4012497519168110872
 
@@ -107,7 +122,8 @@ function _sample_mae(seedtrain, nsample, nchains; randeffs=:none)
         nsample,
         nchains;
         randeffs,
-        prior=prior_mae,
+        prior=altprior ? prior_mae2 : prior_mae,
+        altprior,
     )
 end
 
@@ -121,8 +137,22 @@ prior_d0 = (;
     μ_ν=3,
     σ_ν=1,
 )
+prior_d02 = (;
+    # Prior for intercept is Normal(μ_α, σ_α).
+    μ_α=1.0,
+    σ_α=3.0,
+    # Prior for algorithm dispersion is LogNormal(μ, σ).
+    μ_ν=3.0,
+    σ_ν=2.0,
+)
 
-function _sample_d0(seedtrain, nsample, nchains; randeffs=:none)
+function _sample_d0(
+    seedtrain,
+    nsample,
+    nchains;
+    randeffs=:none,
+    altprior=false,
+)
     # Obtained by a single call of `rand(Int)` on 2025-12-21 17:14.
     seed = 860965128475033195
 
@@ -140,7 +170,8 @@ function _sample_d0(seedtrain, nsample, nchains; randeffs=:none)
         # enough (and less extreme on the log scale than 1e-10 or something).
         ensureminimum=1e-6,
         randeffs,
-        prior=prior_d0,
+        prior=altprior ? prior_d02 : prior_d0,
+        altprior,
     )
 end
 
@@ -153,7 +184,22 @@ prior_sum_min_dgp2model = (;
     σ_ν=2.0,
 )
 
-function _sample_sum_min_dgp2model(seedtrain, nsample, nchains; randeffs=:none)
+prior_sum_min_dgp2model2 = (;
+    # Prior for intercept is Normal(μ_α, σ_α).
+    μ_α=0.5,
+    σ_α=2.0,
+    # Prior for algorithm dispersion is LogNormal(μ, σ).
+    μ_ν=5.5,
+    σ_ν=4.0,
+)
+
+function _sample_sum_min_dgp2model(
+    seedtrain,
+    nsample,
+    nchains;
+    randeffs=:none,
+    altprior=false,
+)
     # Obtained by a single call of `rand(Int)` on 2025-12-21 20:30.
     seed = 2156050004313247595
 
@@ -171,7 +217,8 @@ function _sample_sum_min_dgp2model(seedtrain, nsample, nchains; randeffs=:none)
         # enough (and less extreme on the log scale than 1e-10 or something).
         ensureminimum=1e-6,
         randeffs,
-        prior=prior_sum_min_dgp2model,
+        prior=altprior ? prior_sum_min_dgp2model2 : prior_sum_min_dgp2model,
+        altprior,
     )
 end
 
@@ -183,8 +230,22 @@ prior_sum_min_model2dgp = (;
     μ_ν=3.0,
     σ_ν=1.0,
 )
+prior_sum_min_model2dgp2 = (;
+    # Prior for intercept is Normal(μ_α, σ_α).
+    μ_α=1.5,
+    σ_α=2.0,
+    # Prior for algorithm dispersion is LogNormal(μ, σ).
+    μ_ν=3.0,
+    σ_ν=2.0,
+)
 
-function _sample_sum_min_model2dgp(seedtrain, nsample, nchains; randeffs=:none)
+function _sample_sum_min_model2dgp(
+    seedtrain,
+    nsample,
+    nchains;
+    randeffs=:none,
+    altprior=false,
+)
     # Obtained by a single call of `rand(Int)` on 2025-12-21 20:51.
     seed = 7982649321409081343
 
@@ -202,9 +263,28 @@ function _sample_sum_min_model2dgp(seedtrain, nsample, nchains; randeffs=:none)
         # enough (and less extreme on the log scale than 1e-10 or something).
         ensureminimum=1e-6,
         randeffs,
-        prior=prior_sum_min_model2dgp,
+        prior=altprior ? prior_sum_min_model2dgp2 : prior_sum_min_model2dgp,
+        altprior,
     )
 end
+
+prior_nrules = (;
+    # Prior for intercept is Normal(μ_α, σ_α).
+    μ_α=3.0,
+    σ_α=1.5,
+    # Prior for algorithm dispersion is LogNormal(μ, σ).
+    μ_r=2.0,
+    σ_r=1.0,
+)
+
+prior_nrules2 = (;
+    # Prior for intercept is Normal(μ_α, σ_α).
+    μ_α=3.0,
+    σ_α=3.0,
+    # Prior for algorithm dispersion is LogNormal(μ, σ).
+    μ_r=2.0,
+    σ_r=2.0,
+)
 
 @model function nrules_model(
     n_alg,
@@ -216,7 +296,7 @@ end
     rcm_std,
     K_sq_orth_std;
     randeffs=:none,
-    lognormalmean=2,
+    prior,
 )
     # Algorithm-specific parameters.
     #
@@ -236,7 +316,7 @@ end
     #   20.353693067468747
     #   56.69364095431408
     #  225.0173001864069
-    α ~ filldist(Normal(3, 1.5), n_alg)
+    α ~ filldist(Normal(prior.μ_α, prior.σ_α), n_alg)
     β_DX ~ filldist(Normal(0, 1), n_alg)
     β_K ~ filldist(Normal(0, 1), n_alg)
     β_rcm ~ filldist(Normal(0, 1), n_alg)
@@ -268,7 +348,7 @@ end
     μ_safe = max.(μ, 1e-10)
 
     # Algorithm-specific shape.
-    r ~ filldist(LogNormal(lognormalmean, 1), n_alg)
+    r ~ filldist(LogNormal(prior.μ_r, prior.σ_r), n_alg)
 
     # Mean of NegativeBinomial is r(1-p)/p.
     # @assert mean(NegativeBinomial(3, 0.3)) == 3 * (1 - 0.3) / 0.3
@@ -291,11 +371,15 @@ function _sample_nrules(
     nchains;
     randeffs=:none,
     lognormalmean=2,
+    altprior=false,
 )
     # Obtained by a single call of `rand(Int)` on 2025-12-21 12:42.
     seed = 5070998078605649144
 
     metric = "metrics.nrules_incldefault"
+
+    prior = altprior ? prior_nrules2 : prior_nrules
+    @reset prior.μ_r = lognormalmean
 
     return sample_model(
         "nrules",
@@ -306,6 +390,7 @@ function _sample_nrules(
         nsample,
         nchains;
         randeffs,
-        lognormalmean,
+        prior,
+        altprior,
     )
 end

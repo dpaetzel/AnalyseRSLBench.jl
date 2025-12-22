@@ -408,6 +408,7 @@ function sample_model(
     seedtrain,
     nsample,
     nchains;
+    altprior=false,
     ensureminimum=0.0,
     kwargs...,
 )

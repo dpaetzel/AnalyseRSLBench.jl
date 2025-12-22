@@ -2,6 +2,18 @@
 # Copyright (C) 2025 David Pätzel <david.paetzel@posteo.de>
 # SPDX-License-Identifier: GPL-3.0-only
 
+# Parse flags.
+argparse 'altprior' -- $argv
+or exit 1
+
+# Set up passthrough.
+set -l altprior
+if set -q _flag_altprior
+    set altprior 1
+else
+    set altprior 0
+end
+
 if test (count $argv) -lt 1
     echo "Error: No argument provided" >&2
     echo "Expected: METRIC" >&2
@@ -96,7 +108,7 @@ else
             --nodelist=(string join "," $nodes) \
             --nodes=1 \
             --dependency=afterok:$deps \
-            --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs \
+            --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs,ALTPRIOR=$altprior \
             scripts/sample_finals.sbatch)
 
         echo "Started $metric $randeffs JOBID=$jobid."

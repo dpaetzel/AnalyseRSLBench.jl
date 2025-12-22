@@ -34,6 +34,7 @@ fi
 opts=()
 [[ -n ${RANDEFFS:-} ]] && opts+=(--randeffs="$RANDEFFS")
 [[ -n ${LOGNORMALMEAN:-} ]] && opts+=(--lognormalmean="$LOGNORMALMEAN")
+[[ ${ALTPRIOR:-0} == 1 ]] && opts+=(--altprior)
 
 
 # Circumvent weird bug because of XDG_RUNTIME_DIR pointing to unwritable folder.
