@@ -104,8 +104,6 @@ function diagnostics(df, chn, metric)
     return nothing
 end
 
-cv_to_ν(::Type{Gamma}, cv) = 1 / cv^2
-
 function analyse_prior(metric; transform=identity, reload=false)
     set_mytheme!()
 
@@ -173,13 +171,9 @@ function analyse_prior(metric; transform=identity, reload=false)
     return nothing
 end
 
-function analyse(; reload=false)
-    set_mytheme!()
-
-    df = loadfinals(; reload)
-
-    begin
-        _fname(randeffs) =
+function fpath_chain(metric)
+    return "data/20-algorithms/sample_finals/" * Dict(
+        "mae" =>
             "chains_mae_" *
             # These were created when this was still part of RunRSLBench.jl.
             # "gitcommit=3684f3e07b0294f965df12c7078eae76e77dc6f9_" *
@@ -189,68 +183,88 @@ function analyse(; reload=false)
             # term yet.
             # "gitcommit=ef520112340b9499e10ea1b28ccec2fa301354d5_" *
             # This has the orthogonalized curvature term.
-            # "gitcommit=48f987985b2148bf11229451ed690568e122ad1f_" *
+            "gitcommit=48f987985b2148bf11229451ed690568e122ad1f_" *
             # This has the simple curvature (K^2) term.
-            "gitcommit=7971bd422494513dafef8ab198e0edd8a777e605_" *
-            # TODO Use non-orthogonalized *but standardized* K^2 term.
+            # "gitcommit=7971bd422494513dafef8ab198e0edd8a777e605_" *
+            # Use simpler (non-orthogonalized) *but standardized* K^2 term.
             # "gitcommit=f7589d314a2bf2e6ccf4c1ecb9f602f8a9b33554_" *
+            # This again has the orthogonalized curvature term.
+            # "gitcommit=75a4875d2c5d42e4503d3ecbe124308c860e7301_" *
             "nchains=4_" *
             "nsample=2000_" *
-            "randeffs=$(randeffs)_" *
-            "seed=4012497519168110872.jld2"
+            "obsmodel=gamma_" *
+            # "obsmodel=lognormal_" *
+            # "randeffs=full_" *
+            "randeffs=none_" *
+            "seed=4012497519168110872.jld2",
+    )[metric]
+end
 
-        # These broken, too much correlation.
-        randeffs = :none
-        fname = _fname(randeffs)
-        fpath = "data/20-algorithms/sample_finals/$fname"
-        chn = load_object(fpath)
-        metric = "metrics.test.abserr.y_pred_dgp.mean.mean"
+function kwargs(metric)
+    return Dict("mae" => (; randeffs=:none, prior=prior_mae))[metric]
+end
 
-        diagnostics(df, chn, "mae")
+function longname(metric)
+    return Dict("mae" => "metrics.test.abserr.y_pred_dgp.mean.mean")[metric]
+end
 
-        # Assumed by the next code.
-        @assert randeffs == :none
-        # Since `randeffs == :none`, can simply use the same DGP index
-        # everywhere (since u is a vector of zeros, may as well use the first of
-        # those zeros).
-        # idx_dgp = 1
+function analyse_general(df, metric)
+    fpath = fpath_chain(metric)
+    chn = load_object(fpath)
 
-        # Subsample a couple of rows from `df`, kinda stratified.
-        df_some = @chain df begin
-            shuffle(_)
-            @groupby Cols(
-                # "params.algorithm",
-                groupby_algvar...,
-                "params.dgp.DX",
-                "params.dgp.K",
-            )
-            combine(_, x -> first(x, 3))
-        end
+    if confirm("Run diagnostics?")
+        diagnostics(df, chn, metric)
+    end
 
-        n_algvars = length(unique(df.var"params.idx_algvar"))
-        n_dgps = length(unique(df.var"params.idx_dgp"))
-
-        # For each row in the original data, get a distribution over `y`
-        # according to the model.
-        chn_pred = predict(
-            genmodel(
-                # TODO Add prior parameters here (consider to instantiate the
-                # model for MAE etc. specifically or retrieve prior params from
-                # a dict?).
-                n_algvars,
-                n_dgps,
-                df_some.var"params.idx_algvar",
-                df_some.var"params.idx_dgp",
-                df_some.var"params.dgp.DX_std",
-                df_some.var"params.dgp.K_std",
-                df_some.var"params.dgp.rcm_std";
-                randeffs,
-                prior=prior_mae,
-            ),
-            chn,
+    # Subsample a couple of rows from `df`, kinda stratified.
+    df_some = @chain df begin
+        shuffle(_)
+        @groupby Cols(
+            # "params.algorithm",
+            groupby_algvar...,
+            "params.dgp.DX",
+            "params.dgp.K",
         )
+        combine(_, x -> first(x, 10))
+    end
 
-        ppc(df_some, chn_pred, metric)
+    n_algvars = length(unique(df.var"params.idx_algvar"))
+    n_dgps = length(unique(df.var"params.idx_dgp"))
+
+    # For each row in the original data, get a distribution over `y`
+    # according to the model.
+    chn_pred = predict(
+        genmodel(
+            # TODO Add prior parameters here (consider to instantiate the
+            # model for MAE etc. specifically or retrieve prior params from
+            # a dict?).
+            n_algvars,
+            n_dgps,
+            df_some.var"params.idx_algvar",
+            df_some.var"params.idx_dgp",
+            df_some.var"params.dgp.DX_std",
+            df_some.var"params.dgp.K_std",
+            df_some.var"params.dgp.rcm_std",
+            df_some.var"params.dgp.K_sq_orth_std";
+            kwargs(metric)...,
+        ),
+        chn,
+    )
+
+    ppc(df_some, chn_pred, "mae")
+
+    return nothing
+end
+
+function analyse(; reload=false)
+    set_mytheme!()
+
+    df = loadfinals(; reload)
+
+    begin
+        metric = "mae"
+
+        analyse_general(df, metric)
 
         Main.@infiltrate
         error("Infiltrated")
@@ -475,11 +489,13 @@ end
 Posterior predictive checks.
 """
 function ppc(df_some, chn_pred, metric)
+    longmetric = longname(metric)
+
     # Shape: (nsample*nchains) × nrow(df_some).
     y_pred = Array(chn_pred[:, ["y[$i]" for i in 1:nrow(df_some)], :])
 
     # Get the observed values that the model was conditioned on.
-    y_obs = df_some[:, metric]
+    y_obs = df_some[:, longmetric]
 
     # Compute posterior predictive intervals and compare.
     hdi = 90
@@ -504,7 +520,7 @@ function ppc(df_some, chn_pred, metric)
     # Use medians of the output distributions as predictors for the next checks.
     y_pred_med = median.(eachcol(y_pred))
     # Compute residuals.
-    @transform! df_some $"$metric.res" = y_pred_med .- $metric
+    @transform! df_some $"$longmetric.res" = y_pred_med .- $longmetric
 
     # Check whether there are trends in residuals for each regressor (e.g.
     # nonlinearity I'm missing).
@@ -515,7 +531,7 @@ function ppc(df_some, chn_pred, metric)
         layers = (
             AOG.mapping(
                 dgpprop => (x -> x + randn() * 0.01 * scale),
-                "$metric.res",
+                "$longmetric.res",
             ) *
             AOG.data(df_some) *
             AOG.mapping(;
@@ -525,17 +541,20 @@ function ppc(df_some, chn_pred, metric)
                 # marker="params.algorithm",
             ) *
             AOG.visual(Scatter) +
-            AOG.mapping(dgpprop, "$metric.res") *
-            AOG.data(@chain df_some begin
-                    @by dgpprop $"$metric.res" = median($"$metric.res")
-                end) *
+            AOG.mapping(dgpprop, "$longmetric.res") *
+            AOG.data(
+                @chain df_some begin
+                    @by dgpprop $"$longmetric.res" =
+                        median($"$longmetric.res")
+                end
+            ) *
             AOG.visual(Scatter; marker=:hline, markersize=(50, 12))
         )
         fig = AOG.draw(
             layers,
             AOG.scales(; Color=(; palette=:tab20));
             axis=(;
-                ylabel=L"\textbf{Residual} ($%$(pretty_nolatex(metric))$)",
+                ylabel=L"\textbf{Residual} ($%$(pretty_nolatex(longmetric))$)",
                 xlabel=pretty(Symbol(dgpprop[12:end])),
                 xticks,
             ),
@@ -551,14 +570,14 @@ function ppc(df_some, chn_pred, metric)
         AOG.data(@orderby df_some $"params.algorithm") *
         AOG.mapping(
             ("params.algorithm", "params.variant") => ((a, v) -> "$a $v"),
-            "$metric.res",
+            "$longmetric.res",
         ) *
         AOG.visual(BoxPlot)
     fig = AOG.draw(
         layers;
         axis=(;
             xticklabelrotation=pi / 4,
-            ylabel=L"\textbf{Residual} ($%$(pretty_nolatex(metric))$)",
+            ylabel=L"\textbf{Residual} ($%$(pretty_nolatex(longmetric))$)",
             xlabel="Algorithm variant",
         ),
     )

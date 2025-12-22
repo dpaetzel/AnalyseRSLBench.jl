@@ -26,6 +26,7 @@ using StatsBase
 using Turing
 
 export @showall,
+    confirm,
     hpo_dgps,
     loadfinals,
     pretty,
@@ -38,6 +39,29 @@ export @showall,
 macro showall(arg)
     return quote
         show(stdout, "text/plain", $(esc(arg)))
+    end
+end
+
+# Copied from RunRSLBench.jl for simplicity.
+function confirm(prompt::String="Continue?"; default::Bool=true)
+    options = default ? "Y/n" : "y/N"
+
+    while true
+        print("$prompt [$options]: ")
+        response = chomp(readline())
+
+        if isempty(response)
+            return default
+        end
+
+        first_char = lowercase(first(response))
+        if first_char == 'y'
+            return true
+        elseif first_char == 'n'
+            return false
+        else
+            println("Please enter 'y' or 'n'")
+        end
     end
 end
 
