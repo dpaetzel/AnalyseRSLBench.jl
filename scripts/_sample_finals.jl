@@ -19,7 +19,7 @@ end
     DX_std,
     K_std,
     rcm_std,
-    K_sq_std;
+    K_sq_orth_std;
     randeffs=:none,
     prior,
 )
@@ -53,7 +53,7 @@ end
     # Vectorized likelihood.
     log_μ =
         α[idx_algvar] .+ β_DX[idx_algvar] .* DX_std .+
-        β_K[idx_algvar] .* K_std .+ β_K2 .* K_sq_std .+
+        β_K[idx_algvar] .* K_std .+ β_K2 .* K_sq_orth_std .+
         β_rcm[idx_algvar] .* rcm_std .+ u[idx_dgp]
 
     μ = exp.(log_μ)
@@ -214,7 +214,7 @@ end
     DX_std,
     K_std,
     rcm_std,
-    K_sq_std;
+    K_sq_orth_std;
     randeffs=:none,
     lognormalmean=2,
 )
@@ -262,7 +262,7 @@ end
     # Vectorized likelihood.
     log_μ =
         α[idx_algvar] .+ β_DX[idx_algvar] .* DX_std .+
-        β_K[idx_algvar] .* K_std .+ β_K2 .* K_sq_std +
+        β_K[idx_algvar] .* K_std .+ β_K2 .* K_sq_orth_std +
         β_rcm[idx_algvar] .* rcm_std .+ u[idx_dgp]
     μ = exp.(log_μ)
     μ_safe = max.(μ, 1e-10)
