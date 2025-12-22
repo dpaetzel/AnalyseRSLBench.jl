@@ -41,7 +41,7 @@ set deps (string join ":" $jids_setup)
 
 set -l logfile "$timestamp Sampling.csv"
 if test $metric = "mae"
-    set -l randeffss full none
+    set -l randeffss none
     for randeffs in $randeffss
         # --nodelist only works as I intend it to if --nodes=1.
         set jobid (sbatch \
@@ -56,7 +56,7 @@ if test $metric = "mae"
         sleep 1
     end
 else if test $metric = "nrules"
-    set -l randeffss full none
+    set -l randeffss none
     set -l lognormalmeans 2 3 4
     for randeffs in $randeffss
         for lognormalmean in $lognormalmeans
@@ -74,7 +74,7 @@ else if test $metric = "nrules"
         end
     end
 else if test $metric = "d0"
-    set -l randeffss full none
+    set -l randeffss none
     for randeffs in $randeffss
         # --nodelist only works as I intend it to if --nodes=1.
         set jobid (sbatch \
