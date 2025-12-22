@@ -595,12 +595,58 @@ function ppc(df_some, chn_pred, metric)
     #
     # Tail area probabilities of marginal predictive distributions, aka
     # probability integral transformation (PIT).
-    pit_values = [mean(y_pred[:, i] .≤ y_obs[i]) for i in 1:length(y_obs)]
-    fig = Figure()
-    ax = Axis(fig[1, 1]; xlabel="Predictive quantile", ylabel="Count")
-    hist!(ax, pit_values; bins=10)
-    display(fig)
-    println()
+    #
+    # pit[i] = mean(y_pred[:, i] .≤ y_obs[i]) counts what fraction of posterior
+    # predictive samples fall below the observation. That's an empirical
+    # estimate of F_i(y_obs[i]).
+    #
+    # If Y is drawn from a distribution with CDF F, then F(Y) ~ Uniform(0,1).
+    let pit_values = [mean(y_pred[:, i] .≤ y_obs[i]) for i in 1:length(y_obs)]
+        fig = Figure()
+        ax = Axis(fig[1, 1]; xlabel="Predictive quantile", ylabel="Count")
+        nbins = 10
+        hist!(ax, pit_values; bins=nbins)
+        hlines!(ax, length(pit_values) / nbins; linestyle=:dash, color=:black)
+        display(fig)
+        println()
+    end
+
+    # Also compute PIT histograms per-algorithm to check whether there are
+    # differences that would skew my results too much.
+    df_some[!, :y_pred] = eachrow(y_pred')
+    df_some = sort(df_some, "params.algorithm")
+    let row = 1, col = 1
+        fig = Figure()
+        for sdf in (@groupby df_some ["params.algorithm", "params.variant"])
+            # for (alg, var) in
+            #     eachrow(unique(@select df_some $"params.algorithm" $"params.variant"))
+            if col > 4
+                col = 1
+                row += 1
+            end
+
+            alg, var = sdf[1, "params.algorithm"], sdf[1, "params.variant"]
+
+            # ax = Axis(fig[1, 1]; xlabel="Predictive quantile", ylabel="Count")
+            ax = Axis(fig[row, col]; title="$alg $var")
+            pit_values = [
+                mean(sdf[i, :y_pred] .≤ sdf[i, longmetric]) for
+                i in 1:nrow(sdf)
+            ]
+            nbins = 10
+            hist!(ax, pit_values; bins=nbins)
+            hlines!(
+                ax,
+                length(pit_values) / nbins;
+                linestyle=:dash,
+                color=:black,
+            )
+
+            col += 1
+        end
+        display(fig)
+        println()
+    end
 
     return nothing
 end
