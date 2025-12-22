@@ -152,6 +152,25 @@ function analyse_prior(metric; transform=identity, reload=false)
             end
         end)
     end
+
+    layers =
+        AOG.data(@chain df begin
+            @by Cols(groupby_algvar..., groupby_dgp...) begin
+                :μ = mean($metric)
+            end
+        end) *
+        AOG.mapping(
+            :μ;
+            layout=("params.algorithm", "params.variant") => (a, v) -> "$a $v",
+        ) *
+        # AOG.visual(Scatter)
+        # AOG.density()
+        AOG.histogram(; bins=15, datalimits=extrema)
+    fig = AOG.draw(layers; facet=(; linkxaxes=:none, linkyaxes=:none))
+    display(fig)
+    println()
+
+    return nothing
 end
 
 function analyse(; reload=false)
