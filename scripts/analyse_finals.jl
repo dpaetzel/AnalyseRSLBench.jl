@@ -5,6 +5,7 @@ using Distributions
 using JLD2
 using LinearAlgebra
 using Random
+using StatsBase
 using Turing
 
 using AlgebraOfGraphics: AlgebraOfGraphics
@@ -44,22 +45,30 @@ function DrWatson._wsave(filename, fig::Figure, args...; kwargs...)
     return CairoMakie.save(filename, fig)
 end
 
+function DrWatson._wsave(filename, str::String, args...; kwargs...)
+    return open(filename, "w") do io
+        return write(io, str)
+    end
+end
+
 """
 `df` is the run data that the statistical model was conditioned on.
 
 `chn` is the `Chains` object obtained from sampling the model.
 
-`model_cond` is the model conditioned on `df`.
-
 `metric` is a label used in the file names.
 """
 function diagnostics(df, chn, metric)
-    @info "rhat statistics for $metric\n" *
-          string(summarystats(summarystats(chn)[:, :rhat]))
-    @info "ess_bulk statistics for $metric\n" *
-          string(summarystats(summarystats(chn)[:, :ess_bulk]))
-    @info "ess_tail statistics for $metric\n" *
-          string(summarystats(summarystats(chn)[:, :ess_tail]))
+    _rhat = string(summarystats(summarystats(chn)[:, :rhat]))
+    @info "rhat statistics for $metric\n" * _rhat
+    ess_bulk = string(summarystats(summarystats(chn)[:, :ess_bulk]))
+    @info "ess_bulk statistics for $metric\n" * ess_bulk
+    ess_tail = string(summarystats(summarystats(chn)[:, :ess_tail]))
+    @info "ess_tail statistics for $metric\n" * ess_tail
+    fpath =
+        datadir("analyse_finals", savename("diagnostics", (; metric), "txt"))
+    safesave(fpath, join([_rhat, ess_bulk, ess_tail], "\n\n"))
+    println("Wrote rhat/ESS diagnostics to $fpath .")
 
     params = MCMCChains.names(chn, :parameters)
     fig = _mytraceplot(chn, _sample_by_prefix(params, 3))
@@ -69,37 +78,6 @@ function diagnostics(df, chn, metric)
     safesave(fpath, fig)
     @info "Wrote traceplots to $fpath ."
     println()
-
-    # FIXME This does not work any more since I've put more options into the
-    # model. Also, there's a new API for doing this based on `decondition` and
-    # then predicting, see
-    # https://turinglang.org/docs/usage/predictive-distributions/#prior-predictive-distribution
-    if false
-        # Look at the prior.
-        prior = mae_model(
-            missing,
-            df.var"params.idx_algvar",
-            df.var"params.idx_dgp",
-            df.var"params.dgp.DX_std",
-            df.var"params.dgp.K_std",
-            df.var"params.dgp.rcm_std",
-            n_algvars,
-            n_dgps;
-            prioronly=true,
-            randeffs,
-        )
-        # One draw from the joint prior.
-        # prior()
-        # Many draws from the prior.
-        chains_prior = sample(prior, Prior(), 1000)
-        # μ is only in the gq.
-        gq = generated_quantities(prior, chains_prior)
-        println("Prior predictive check:")
-        # display(summarystats([μ for q in gq for μ in q.μ_safe]))
-        for prop in propertynames(gq[1])
-            display(summarystats([getproperty(q, prop) for q in gq]))
-        end
-    end
 
     return nothing
 end
@@ -249,9 +227,7 @@ function analyse_general(df, metric)
     fpath = "data/20-algorithms/sample_finals/" * cfg.fname_chain
     chn = load_object(fpath)
 
-    if confirm("Run diagnostics for $metric?")
-        diagnostics(df, chn, metric)
-    end
+    diagnostics(df, chn, metric)
 
     # Subsample a couple of rows from `df`, kinda stratified.
     df_some = @chain df begin
@@ -262,9 +238,9 @@ function analyse_general(df, metric)
             "params.dgp.DX",
             "params.dgp.K",
         )
-        # TODO Reenable for less noise
-        # combine(_, x -> first(x, 10))
-        combine(_, x -> first(x, 2))
+        combine(_, x -> first(x, 10))
+        # Use this for faster prototyping.
+        # combine(_, x -> first(x, 2))
     end
 
     n_algvars = length(unique(df.var"params.idx_algvar"))
@@ -556,8 +532,15 @@ function ppc(df_some, chn_pred, metric)
         end
     end
     rate_covered = round(ncovered / nrow(df_some) * 100)
-    @info "$ncovered/$(nrow(df_some)) ≈ $rate_covered % observations are " *
-          "covered by their $(hdi)% posterior predictive interval."
+    strcoverage =
+        "$ncovered/$(nrow(df_some)) ≈ $rate_covered % observations are " *
+        "covered by their $(hdi)% posterior predictive interval."
+    @info strcoverage
+    let config = Dict(pairs((; metric)))
+        tag!(config)
+        fpath = datadir("analyse_finals", savename("Coverage", config, "txt"))
+        safesave(fpath, strcoverage)
+    end
 
     # Use medians of the output distributions as predictors for the next checks.
     y_pred_med = median.(eachcol(y_pred))
