@@ -105,7 +105,11 @@ function _sample_mae(
     randeffs=:none,
     altprior=false,
 )
-    # Obtained by a single call of `rand(Int)` on 2025-12-16 16:24.
+    # Obtained by a single call of
+    # ```
+    # while (seed = rand(Int)) < 0; end; println(seed)
+    # ```
+    # on 2025-12-16 16:24.
     seed = 4012497519168110872
 
     metric = "metrics.test.abserr.y_pred_dgp.mean.mean"
@@ -153,7 +157,11 @@ function _sample_d0(
     randeffs=:none,
     altprior=false,
 )
-    # Obtained by a single call of `rand(Int)` on 2025-12-21 17:14.
+    # Obtained by a single call of
+    # ```
+    # while (seed = rand(Int)) < 0; end; println(seed)
+    # ```
+    # on 2025-12-21 17:14.
     seed = 860965128475033195
 
     metric = "metrics.dissim"
@@ -200,7 +208,11 @@ function _sample_sum_min_dgp2model(
     randeffs=:none,
     altprior=false,
 )
-    # Obtained by a single call of `rand(Int)` on 2025-12-21 20:30.
+    # Obtained by a single call of
+    # ```
+    # while (seed = rand(Int)) < 0; end; println(seed)
+    # ```
+    # on 2025-12-21 20:30.
     seed = 2156050004313247595
 
     metric = "metrics.dissim.sum_min_dgp2model"
@@ -246,7 +258,11 @@ function _sample_sum_min_model2dgp(
     randeffs=:none,
     altprior=false,
 )
-    # Obtained by a single call of `rand(Int)` on 2025-12-21 20:51.
+    # Obtained by a single call of
+    # ```
+    # while (seed = rand(Int)) < 0; end; println(seed)
+    # ```
+    # on 2025-12-21 20:51.
     seed = 7982649321409081343
 
     metric = "metrics.dissim.sum_min_model2dgp"
@@ -373,7 +389,11 @@ function _sample_nrules(
     lognormalmean=2,
     altprior=false,
 )
-    # Obtained by a single call of `rand(Int)` on 2025-12-21 12:42.
+    # Obtained by a single call of
+    # ```
+    # while (seed = rand(Int)) < 0; end; println(seed)
+    # ```
+    # on 2025-12-21 12:42.
     seed = 5070998078605649144
 
     metric = "metrics.nrules_incldefault"

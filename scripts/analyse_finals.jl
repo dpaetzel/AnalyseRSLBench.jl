@@ -63,11 +63,11 @@ function diagnostics(df, chn, metric)
 
     params = MCMCChains.names(chn, :parameters)
     fig = _mytraceplot(chn, _sample_by_prefix(params, 3))
-    safesave(
-        plotsdir("analyse_finals", savename("traceplot", (; metric), "pdf")),
-        fig,
-    )
     display(fig)
+    fpath =
+        plotsdir("analyse_finals", savename("traceplot", (; metric), "pdf"))
+    safesave(fpath, fig)
+    @info "Wrote traceplots to $fpath ."
     println()
 
     # FIXME This does not work any more since I've put more options into the
@@ -171,61 +171,100 @@ function analyse_prior(metric; transform=identity, reload=false)
     return nothing
 end
 
-function fpath_chain(metric)
-    return "data/20-algorithms/sample_finals/" * Dict(
-        "mae" =>
-            "chains_mae_" *
-            # These were created when this was still part of RunRSLBench.jl.
-            # "gitcommit=3684f3e07b0294f965df12c7078eae76e77dc6f9_" *
-            # This was created with the indexing bug in the model.
-            # "gitcommit=a84b7de80cf66f52896e153533b2d89e060fbc7a_" *
-            # This is a working version that does not have the K^2 curvature
-            # term yet.
-            # "gitcommit=ef520112340b9499e10ea1b28ccec2fa301354d5_" *
-            # This has the orthogonalized curvature term.
-            "gitcommit=48f987985b2148bf11229451ed690568e122ad1f_" *
-            # This has the simple curvature (K^2) term.
-            # "gitcommit=7971bd422494513dafef8ab198e0edd8a777e605_" *
-            # Use simpler (non-orthogonalized) *but standardized* K^2 term.
-            # "gitcommit=f7589d314a2bf2e6ccf4c1ecb9f602f8a9b33554_" *
-            # This again has the orthogonalized curvature term.
-            # "gitcommit=75a4875d2c5d42e4503d3ecbe124308c860e7301_" *
-            "nchains=4_" *
-            "nsample=2000_" *
-            "obsmodel=gamma_" *
-            # "obsmodel=lognormal_" *
-            # "randeffs=full_" *
-            "randeffs=none_" *
-            "seed=4012497519168110872.jld2",
+nrules_alternative_priors = [
+    "chains_nrules_gitcommit=020f30379a4151ce0c19a298676500ab3b0b6e9f-dirty_lognormalmean=3_nchains=4_nsample=2000_randeffs=none_seed=5070998078605649144.jld2",
+    "chains_nrules_gitcommit=020f30379a4151ce0c19a298676500ab3b0b6e9f-dirty_lognormalmean=4_nchains=4_nsample=2000_randeffs=none_seed=5070998078605649144.jld2",
+]
+
+function config(metric)
+    return Dict(
+        "mae" => (;
+            fname_chain="chains_mae_" *
+                        "gitcommit=75a4875d2c5d42e4503d3ecbe124308c860e7301-dirty_" *
+                        "nchains=4_" *
+                        "nsample=2000_" *
+                        "randeffs=none_" *
+                        "seed=4012497519168110872.jld2",
+            longname="metrics.test.abserr.y_pred_dgp.mean.mean",
+            kwargs=(; randeffs=:none, prior=prior_mae),
+            modelfun=genmodel,
+        ),
+        "nrules" => (;
+            fname_chain="chains_nrules_" *
+                        "gitcommit=020f30379a4151ce0c19a298676500ab3b0b6e9f-dirty_" *
+                        "lognormalmean=2_" *
+                        "nchains=4_" *
+                        "nsample=2000_" *
+                        "randeffs=none_" *
+                        "seed=5070998078605649144.jld2",
+            longname="metrics.nrules_incldefault",
+            kwargs=(; randeffs=:none, prior=prior_nrules),
+            modelfun=nrules_model,
+        ),
+        "d0" => (;
+            fname_chain="chains_d0_" *
+                        "gitcommit=75a4875d2c5d42e4503d3ecbe124308c860e7301-dirty_" *
+                        "nchains=4_" *
+                        "nsample=2000_" *
+                        "randeffs=none_" *
+                        "seed=860965128475033195.jld2",
+            longname="metrics.dissim",
+            kwargs=(; randeffs=:none, prior=prior_d0),
+            modelfun=genmodel,
+        ),
+        "sum_min_dgp2model" => (;
+            fname_chain="chains_sum_min_dgp2model_" *
+                        "gitcommit=75a4875d2c5d42e4503d3ecbe124308c860e7301-dirty_" *
+                        "nchains=4_" *
+                        "nsample=2000_" *
+                        "randeffs=none_" *
+                        "seed=2156050004313247595.jld2",
+            longname="metrics.dissim.sum_min_dgp2model",
+            kwargs=(; randeffs=:none, prior=prior_sum_min_dgp2model),
+            modelfun=genmodel,
+        ),
+        "sum_min_model2dgp" => (;
+            fname_chain="chains_sum_min_model2dgp_" *
+                        "gitcommit=75a4875d2c5d42e4503d3ecbe124308c860e7301-dirty_" *
+                        "nchains=4_" *
+                        "nsample=2000_" *
+                        "randeffs=none_" *
+                        "seed=7982649321409081343.jld2",
+            longname="metrics.dissim.sum_min_model2dgp",
+            kwargs=(; randeffs=:none, prior=prior_sum_min_dgp2model),
+            modelfun=genmodel,
+        ),
     )[metric]
 end
 
-function kwargs(metric)
-    return Dict("mae" => (; randeffs=:none, prior=prior_mae))[metric]
-end
-
-function longname(metric)
-    return Dict("mae" => "metrics.test.abserr.y_pred_dgp.mean.mean")[metric]
-end
-
 function analyse_general(df, metric)
-    fpath = fpath_chain(metric)
+    # Obtained by a single call of
+    # ```
+    # while (seed = rand(Int)) < 0; end; println(seed)
+    # ```
+    # on 2025-12-23 15:42.
+    rng = Random.Xoshiro(2113827501564185384)
+
+    cfg = config(metric)
+    fpath = "data/20-algorithms/sample_finals/" * cfg.fname_chain
     chn = load_object(fpath)
 
-    if confirm("Run diagnostics?")
+    if confirm("Run diagnostics for $metric?")
         diagnostics(df, chn, metric)
     end
 
     # Subsample a couple of rows from `df`, kinda stratified.
     df_some = @chain df begin
-        shuffle(_)
+        shuffle(rng, _)
         @groupby Cols(
             # "params.algorithm",
             groupby_algvar...,
             "params.dgp.DX",
             "params.dgp.K",
         )
-        combine(_, x -> first(x, 10))
+        # TODO Reenable for less noise
+        # combine(_, x -> first(x, 10))
+        combine(_, x -> first(x, 2))
     end
 
     n_algvars = length(unique(df.var"params.idx_algvar"))
@@ -233,11 +272,10 @@ function analyse_general(df, metric)
 
     # For each row in the original data, get a distribution over `y`
     # according to the model.
+    @info "Sampling from posterior predictive distribution …"
     chn_pred = predict(
-        genmodel(
-            # TODO Add prior parameters here (consider to instantiate the
-            # model for MAE etc. specifically or retrieve prior params from
-            # a dict?).
+        rng,
+        cfg.modelfun(
             n_algvars,
             n_dgps,
             df_some.var"params.idx_algvar",
@@ -246,12 +284,13 @@ function analyse_general(df, metric)
             df_some.var"params.dgp.K_std",
             df_some.var"params.dgp.rcm_std",
             df_some.var"params.dgp.K_sq_orth_std";
-            kwargs(metric)...,
+            cfg.kwargs...,
         ),
         chn,
     )
+    @info "Got sample from posterior predictive distribution."
 
-    ppc(df_some, chn_pred, "mae")
+    ppc(df_some, chn_pred, metric)
 
     return nothing
 end
@@ -261,14 +300,17 @@ function analyse(; reload=false)
 
     df = loadfinals(; reload)
 
-    begin
-        metric = "mae"
-
+    for metric in
+        ["sum_min_dgp2model", "sum_min_model2dgp", "mae", "nrules", "d0"]
         analyse_general(df, metric)
+    end
 
-        Main.@infiltrate
-        error("Infiltrated")
+    Main.@infiltrate
+    error("Infiltrated")
 
+    error("Add prior pred check when alt priors are done")
+
+    begin
         figs = [
             # Analysis 1: Look at SD across algorithms. If meaningfully nonzero,
             # there is variance.
@@ -489,7 +531,7 @@ end
 Posterior predictive checks.
 """
 function ppc(df_some, chn_pred, metric)
-    longmetric = longname(metric)
+    longmetric = config(metric).longname
 
     # Shape: (nsample*nchains) × nrow(df_some).
     y_pred = Array(chn_pred[:, ["y[$i]" for i in 1:nrow(df_some)], :])
@@ -560,6 +602,15 @@ function ppc(df_some, chn_pred, metric)
             ),
         )
         display(fig)
+        let config = Dict(pairs((; metric, dgpprop)))
+            tag!(config)
+            fpath = plotsdir(
+                "analyse_finals",
+                savename("Residuals", config, "pdf"),
+            )
+            safesave(fpath, fig)
+            @info "Wrote residual plot to $fpath ."
+        end
         println()
     end
 
@@ -582,6 +633,15 @@ function ppc(df_some, chn_pred, metric)
         ),
     )
     display(fig)
+    let config = Dict(pairs((; metric)))
+        tag!(config)
+        fpath = plotsdir(
+            "analyse_finals",
+            savename("ResidualsPerAlgorithm", config, "pdf"),
+        )
+        safesave(fpath, fig)
+        @info "Wrote per-algorithm residual plot to $fpath ."
+    end
     println()
 
     # Tail behavior: The Gamma assumption implies a specific skewness. Check
@@ -608,6 +668,15 @@ function ppc(df_some, chn_pred, metric)
         hist!(ax, pit_values; bins=nbins)
         hlines!(ax, length(pit_values) / nbins; linestyle=:dash, color=:black)
         display(fig)
+        let config = Dict(pairs((; metric)))
+            tag!(config)
+            fpath = plotsdir(
+                "analyse_finals",
+                savename("PITGlobal", config, "pdf"),
+            )
+            safesave(fpath, fig)
+            @info "Wrote global PIT plot to $fpath ."
+        end
         println()
     end
 
@@ -645,6 +714,15 @@ function ppc(df_some, chn_pred, metric)
             col += 1
         end
         display(fig)
+        let config = Dict(pairs((; metric)))
+            tag!(config)
+            fpath = plotsdir(
+                "analyse_finals",
+                savename("PITPerAlgorithm", config, "pdf"),
+            )
+            safesave(fpath, fig)
+            @info "Wrote per-algorithm PIT plot to $fpath ."
+        end
         println()
     end
 

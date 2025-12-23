@@ -156,7 +156,11 @@ prettydict = Dict(
     :fiteval => "Fitness Function",
     "NegAIC" => "AICc",
     "WeightedSum" => "MAE with Soft-capped Rule Penalty",
-    "metrics.test.abserr.y_pred_dgp.mean.mean" => raw"MAE^{(\text{obs})}",
+    "metrics.test.abserr.y_pred_dgp.mean.mean" => raw"MAE",
+    "metrics.nrules_incldefault" => raw"K^{(\text{obs})} + 1",
+    "metrics.dissim" => raw"d_0",
+    "metrics.dissim.sum_min_dgp2model" => raw"Σ^{(\text{D}\to\text{M})}",
+    "metrics.dissim.sum_min_model2dgp" => raw"Σ^{(\text{M}\to\text{D})}",
 )
 pretty_nolatex(var) = prettydict[var]
 pretty(var) = L"%$(prettydict[var])"
