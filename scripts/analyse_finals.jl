@@ -41,6 +41,8 @@ groupby_run = [
     "params.run.seedtrain"
 ]
 
+AOGalgvar = ("params.algorithm", "params.variant") => ((a, v) -> "$a $v")
+
 function DrWatson._wsave(filename, fig::Figure, args...; kwargs...)
     return CairoMakie.save(filename, fig)
 end
@@ -135,10 +137,7 @@ function analyse_prior(metric; transform=identity, reload=false)
                 :μ = mean($metric)
             end
         end) *
-        AOG.mapping(
-            :μ;
-            layout=("params.algorithm", "params.variant") => (a, v) -> "$a $v",
-        ) *
+        AOG.mapping(:μ; layout=AOGalgvar) *
         # AOG.visual(Scatter)
         # AOG.density()
         AOG.histogram(; bins=15, datalimits=extrema)
@@ -276,10 +275,11 @@ function analyse(; reload=false)
 
     df = loadfinals(; reload)
 
-    for metric in
-        ["sum_min_dgp2model", "sum_min_model2dgp", "mae", "nrules", "d0"]
+    for metric in ["mae", "nrules", "d0"]
         analyse_general(df, metric)
     end
+
+    analyse_d0_parts(df)
 
     Main.@infiltrate
     error("Infiltrated")
@@ -463,11 +463,174 @@ function plot_coef(chn, prefix)
     return fig
 end
 
+function analyse_d0_parts(df)
+    layers =
+        AOG.data(df) *
+        AOG.mapping("metrics.dissim.sum_min_dgp2model") *
+        AOG.histogram()
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    layers =
+        AOG.data(sort(df, ["params.algorithm"])) *
+        AOG.mapping("metrics.dissim.sum_min_dgp2model"; layout=AOGalgvar) *
+        AOG.histogram()
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    @info summarystats(df.var"metrics.dissim.sum_min_dgp2model")
+
+    display(
+        @chain df begin
+            @by Cols(groupby_algvar) $"Σdgp2model==0" =
+                count(==(0), $"metrics.dissim.sum_min_dgp2model")
+        end
+    )
+
+    layers =
+        AOG.data(sort(df, ["params.algorithm"])) *
+        AOG.mapping(
+            "metrics.dissim.sum_min_dgp2model";
+            layout="params.dgp.K" => prettyval(:K),
+        ) *
+        AOG.histogram()
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    # Getting everything on the same scale by dividing by the theoretical
+    # maximum.
+    layers =
+        AOG.data(sort(df, ["params.algorithm"])) *
+        AOG.mapping(
+            ("metrics.dissim.sum_min_dgp2model", "params.dgp.K") =>
+                (Σ1, K) -> Σ1 / K;
+            layout="params.dgp.K" => prettyval(:K),
+        ) *
+        AOG.histogram()
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    layers =
+        AOG.data(sort(df, ["params.algorithm"])) *
+        AOG.mapping(
+            ("metrics.dissim.sum_min_dgp2model", "params.dgp.K") =>
+                (Σ1, K) -> Σ1 / K;
+            col="params.dgp.K" => prettyval(:K),
+            row="params.algorithm",
+        ) *
+        AOG.histogram()
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    layers =
+        AOG.data(sort(df, ["params.algorithm"])) *
+        AOG.mapping(
+            "metrics.dissim.sum_min_model2dgp";
+            layout="params.dgp.K" => prettyval(:K),
+        ) *
+        AOG.histogram()
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    layers =
+        AOG.data(sort(df, ["params.algorithm"])) *
+        AOG.mapping(
+            (
+                "metrics.dissim.sum_min_model2dgp",
+                "metrics.nrules_incldefault",
+            ) => (Σ1, K) -> Σ1 / K;
+            col="params.dgp.K" => prettyval(:K),
+            row="params.algorithm",
+        ) *
+        AOG.histogram()
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    layers =
+        AOG.data(df) *
+        AOG.mapping(
+            (
+                "metrics.dissim.sum_min_model2dgp",
+                "metrics.nrules_incldefault",
+            ) => ((Σ2, K) -> Σ2 / K) => "Σ2/K_obs",
+            ("metrics.dissim.sum_min_dgp2model", "params.dgp.K") =>
+                ((Σ1, K) -> Σ1 / K) => "Σ1/K";
+            col="params.dgp.K" => prettyval(:K),
+            row="params.algorithm",
+            color="params.dgp.DX",
+        ) *
+        AOG.visual(Scatter; alpha=0.5)
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    layers =
+        AOG.data(df) *
+        AOG.mapping(
+            (
+                "metrics.dissim.sum_min_model2dgp",
+                "metrics.nrules_incldefault",
+            ) => ((Σ2, K) -> Σ2 / K) => "Σ2/K_obs",
+            "metrics.test.abserr.y_pred_dgp.mean.mean";
+            col="params.dgp.K" => prettyval(:K),
+            row="params.algorithm",
+            color="params.dgp.DX",
+        ) *
+        AOG.visual(Scatter; alpha=0.5)
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    layers =
+        AOG.data(df) *
+        AOG.mapping(
+            ("metrics.dissim.sum_min_dgp2model", "params.dgp.K") =>
+                ((Σ1, K) -> Σ1 / K) => "Σ1/K",
+            "metrics.test.abserr.y_pred_dgp.mean.mean";
+            col="params.dgp.K" => prettyval(:K),
+            row="params.algorithm",
+            color="params.dgp.DX",
+        ) *
+        AOG.visual(Scatter; alpha=0.5)
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    layers =
+        AOG.data(@chain df begin
+            # @rsubset $"params.algorithm" == "XCSF"
+            # @rsubset $"params.algorithm" == "MGA"
+            @rsubset $"params.algorithm" == "DT"
+        end) *
+        AOG.mapping(
+            ("metrics.dissim.sum_min_dgp2model", "params.dgp.K") =>
+                ((Σ1, K) -> Σ1 / K) => "Σ1/K",
+            "metrics.test.abserr.y_pred_dgp.mean.mean";
+            col="params.dgp.K" => prettyval(:K),
+            row=AOGalgvar,
+            color="params.dgp.DX",
+        ) *
+        AOG.visual(Scatter; alpha=0.5)
+    fig = AOG.draw(layers; figure=(; size=(450, 600)))
+    display(fig)
+    println()
+
+    return nothing
+end
+
 """
 A couple of things directly applied to the data to get a rough grip on what's
 there.
 """
 function empirical_stuff(df)
+
     # Do the K-slopes differ by DX? If not, then does not make sense to add K-DX
     # interactions to the model.
     layers =
@@ -560,8 +723,7 @@ function ppc(df_some, chn_pred, metric)
             ) *
             AOG.data(df_some) *
             AOG.mapping(;
-                color=("params.algorithm", "params.variant") =>
-                    ((a, v) -> "$a $v"),
+                color=AOGalgvar,
                 # color="params.variant",
                 # marker="params.algorithm",
             ) *
@@ -602,10 +764,7 @@ function ppc(df_some, chn_pred, metric)
     # something algorithm-specific.
     layers =
         AOG.data(@orderby df_some $"params.algorithm") *
-        AOG.mapping(
-            ("params.algorithm", "params.variant") => ((a, v) -> "$a $v"),
-            "$longmetric.res",
-        ) *
+        AOG.mapping(AOGalgvar, "$longmetric.res") *
         AOG.visual(BoxPlot)
     fig = AOG.draw(
         layers;
