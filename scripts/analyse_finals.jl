@@ -214,7 +214,7 @@ function config(metric)
     )[metric]
 end
 
-function analyse_general(df, metric)
+function checkmodelfit(df, metric)
     # Obtained by a single call of
     # ```
     # while (seed = rand(Int)) < 0; end; println(seed)
@@ -270,88 +270,30 @@ function analyse_general(df, metric)
     return nothing
 end
 
-function analyse(; reload=false)
+function checkmodelfit(df=loadfinals())
+    set_mytheme!()
+
+    for metric in ["nrules", "mae", "d0"]
+        checkmodelfit(df, metric)
+    end
+end
+
+function allananalyses(; reload=false)
     set_mytheme!()
 
     df = loadfinals(; reload)
 
-    for metric in ["mae", "nrules", "d0"]
-        analyse_general(df, metric)
-    end
+    checkmodelfit(df)
 
     analyse_d0_parts(df)
 
-    Main.@infiltrate
-    error("Infiltrated")
-
-    error("Add prior pred check when alt priors are done")
-
-    begin
-        figs = [
-            # Analysis 1: Look at SD across algorithms. If meaningfully nonzero,
-            # there is variance.
-            plot_sd_cross_algs(chn, "β_K")
-            plot_sd_cross_algs(chn, "β_K2")
-            plot_sd_cross_algs(chn, "β_rcm")
-            plot_sd_cross_algs(chn, "β_DX")
-
-            # Analysis 2: Look at HDIs.
-            plot_coef(chn, "β_K")
-            plot_coef(chn, "β_K2")
-            plot_coef(chn, "β_rcm")
-            plot_coef(chn, "β_DX")
-        ]
-
-        for fig in figs
-            display(fig)
-            println()
-        end
-
-        # Analysis 3: Pairwise comparison.
-        @warn "TODO Pairwise comparison"
-
-        Main.@infiltrate
-        error("Infiltrated")
-    end
-
-    # Quick first viz.
-    mapKDX = AOG.mapping(;
-        row="params.dgp.K" => AOG.nonnumeric,
-        col="params.dgp.DX" => AOG.nonnumeric,
-    )
-    layers =
-        AOG.data(@rsubset df $"params.dgp.rate_coverage_min" == 0.8) *
-        mapKDX *
-        AOG.mapping(
-            "params.variant",
-            # "metrics.test.abserr.y.mean.mean",
-            "metrics.test.abserr.y_pred_dgp.mean.mean",
-        ) *
-        AOG.visual(Scatter)
-    fig = AOG.draw(layers)
-    display(fig)
-    println()
-
-    Main.@infiltrate
-    error("Infiltrated")
-
-    metric = "metrics.dissim.sum_min_dgp2model"
-    @warn "These are 0/0 for one MGA variant"
-    @chain df begin
-        @by Cols(groupby_algvar, groupby_dgp) begin
-            $"mean" = mean($metric)
-            $"sd" = std($metric)
-        end
-        @rsubset $"mean" == 0
-    end
-
-    overview(df, "metrics.dissim.sum_min_dgp2model")
-    overview(df, "metrics.dissim.sum_min_model2dgp")
-
-    Main.@infiltrate
-    error("Infiltrated")
+    analyse_prior_sens(df)
 
     return nothing
+end
+
+function analyse_prior_sens(df)
+    @warn "Prior sensitivity analysis not implemented yet!"
 end
 
 function _checkdispersion(df, metric="metrics.nrules_incldefault")
@@ -710,24 +652,41 @@ function ppc(df_some, chn_pred, metric)
     # Compute residuals.
     @transform! df_some $"$longmetric.res" = y_pred_med .- $longmetric
 
+    # Just for the sake of plottin.
+    @rtransform! df_some begin
+        $"params.dgp.K_sq_orth_std" =
+            round($"params.dgp.K_sq_orth_std"; digits=2)
+        $"params.dgp.K_sq_orth" = round($"params.dgp.K_sq_orth"; digits=2)
+    end
+
+    fig = Figure()
+    row, col = 1, 1
+    plts = Matrix{Any}(undef, 2, 2)
     # Check whether there are trends in residuals for each regressor (e.g.
     # nonlinearity I'm missing).
-    for dgpprop in
-        ["params.dgp.K", "params.dgp.DX", "params.dgp.rate_coverage_min"]
-        scale = maximum(df_some[:, dgpprop]) - minimum(df_some[:, dgpprop])
+    for dgpprop in [
+        "params.dgp.K",
+        "params.dgp.DX",
+        "params.dgp.rate_coverage_min",
+        "params.dgp.K_sq_orth",
+    ]
+        if col > 2
+            row += 1
+            col = 1
+        end
         xticks = unique(df_some[:, dgpprop])
+        ax =
+            Axis(fig[row, col]; xticks, xlabel=pretty(Symbol(dgpprop[12:end])))
+
+        scale = maximum(df_some[:, dgpprop]) - minimum(df_some[:, dgpprop])
         layers = (
             AOG.mapping(
                 dgpprop => (x -> x + randn() * 0.01 * scale),
                 "$longmetric.res",
             ) *
             AOG.data(df_some) *
-            AOG.mapping(;
-                color=AOGalgvar,
-                # color="params.variant",
-                # marker="params.algorithm",
-            ) *
-            AOG.visual(Scatter) +
+            AOG.mapping(; color=AOGalgvar) *
+            AOG.visual(Scatter; markersize=5) +
             AOG.mapping(dgpprop, "$longmetric.res") *
             AOG.data(
                 @chain df_some begin
@@ -735,27 +694,45 @@ function ppc(df_some, chn_pred, metric)
                         median($"$longmetric.res")
                 end
             ) *
-            AOG.visual(Scatter; marker=:hline, markersize=(50, 12))
+            AOG.visual(Scatter; marker=:hline, markersize=(40, 12))
         )
-        fig = AOG.draw(
-            layers,
-            AOG.scales(; Color=(; palette=:tab20));
-            axis=(;
-                ylabel=L"\textbf{Residual} ($%$(pretty_nolatex(longmetric))$)",
-                xlabel=pretty(Symbol(dgpprop[12:end])),
-                xticks,
-            ),
-        )
-        display(fig)
-        let config = Dict(pairs((; metric, dgpprop)))
-            tag!(config)
-            fpath = plotsdir(
-                "analyse_finals",
-                savename("Residuals", config, "pdf"),
-            )
-            safesave(fpath, fig)
-            @info "Wrote residual plot to $fpath ."
-        end
+        # Have to log the output of draw! to be able to later add a legend.
+        plts[row, col] =
+            AOG.draw!(ax, layers, AOG.scales(; Color=(; palette=:tab20));)
+
+        col += 1
+    end
+
+    ax = content(fig[2, 1])
+    ax.ylabel = L"\textbf{Residual} ($%$(pretty_nolatex(longmetric))$)"
+    AOG.legend!(fig[:, 3], plts[2, 1]; tellheight=false)
+    # Legend(fig[2, 1], content(fig[2, 1]))
+
+    let config = Dict(pairs((; metric)))
+        tag!(config)
+        fpath =
+            plotsdir("analyse_finals", savename("Residuals", config, "pdf"))
+        safesave(fpath, fig)
+        @info "Wrote residual plot to $fpath ."
+    end
+    display(fig)
+    println()
+
+    for dgpprop in [
+        "params.dgp.K_sq_orth_std",
+        "params.dgp.K",
+        "params.dgp.DX",
+        "params.dgp.rate_coverage_min",
+    ]
+        scale = maximum(df_some[:, dgpprop]) - minimum(df_some[:, dgpprop])
+        layers =
+            AOG.data(@rsubset df_some $"params.algorithm" == "DT") *
+            AOG.mapping(
+                dgpprop => (x -> x + randn() * 0.01 * scale),
+                "$longmetric.res",
+            ) *
+            (AOG.visual(Scatter) + AOG.linear())
+        display(AOG.draw(layers))
         println()
     end
 
