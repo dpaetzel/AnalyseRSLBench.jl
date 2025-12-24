@@ -35,7 +35,9 @@ end
 
     # Shared curvature, added because posterior predictive checks showed
     # structure in residuals.
-    β_K2 ~ Normal(0, 1)
+    # β_K2 ~ Normal(0, 1)
+    # Per-algorithm curvature.
+    β_K2 ~ filldist(Normal(0, 1), n_alg)
 
     # DGP random effects.
     if randeffs == :full
@@ -54,7 +56,7 @@ end
     # Vectorized likelihood.
     log_μ =
         α[idx_algvar] .+ β_DX[idx_algvar] .* DX_std .+
-        β_K[idx_algvar] .* K_std .+ β_K2 .* K_sq_orth_std .+
+        β_K[idx_algvar] .* K_std .+ β_K2[idx_algvar] .* K_sq_orth_std .+
         β_rcm[idx_algvar] .* rcm_std .+ u[idx_dgp]
 
     μ = exp.(log_μ)
@@ -339,7 +341,9 @@ prior_nrules2 = (;
 
     # Shared curvature, added because posterior predictive checks (of the MAE
     # model) showed structure in residuals.
-    β_K2 ~ Normal(0, 1)
+    # β_K2 ~ Normal(0, 1)
+    # Per-algorithm curvature.
+    β_K2 ~ filldist(Normal(0, 1), n_alg)
 
     # DGP random effects.
     if randeffs == :full
@@ -358,7 +362,7 @@ prior_nrules2 = (;
     # Vectorized likelihood.
     log_μ =
         α[idx_algvar] .+ β_DX[idx_algvar] .* DX_std .+
-        β_K[idx_algvar] .* K_std .+ β_K2 .* K_sq_orth_std +
+        β_K[idx_algvar] .* K_std .+ β_K2[idx_algvar] .* K_sq_orth_std +
         β_rcm[idx_algvar] .* rcm_std .+ u[idx_dgp]
     μ = exp.(log_μ)
     μ_safe = max.(μ, 1e-10)
