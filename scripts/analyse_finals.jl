@@ -67,16 +67,22 @@ function diagnostics(df, chn, metric)
     @info "ess_bulk statistics for $metric\n" * ess_bulk
     ess_tail = string(summarystats(summarystats(chn)[:, :ess_tail]))
     @info "ess_tail statistics for $metric\n" * ess_tail
-    fpath =
-        datadir("analyse_finals", savename("diagnostics", (; metric), "txt"))
+    fpath = datadir(
+        "analyse_finals",
+        "checkmodelfit",
+        savename("diagnostics", (; metric), "txt"),
+    )
     safesave(fpath, join([_rhat, ess_bulk, ess_tail], "\n\n"))
     println("Wrote rhat/ESS diagnostics to $fpath .")
 
     params = MCMCChains.names(chn, :parameters)
     fig = _mytraceplot(chn, _sample_by_prefix(params, 3))
     display(fig)
-    fpath =
-        plotsdir("analyse_finals", savename("traceplot", (; metric), "pdf"))
+    fpath = plotsdir(
+        "analyse_finals",
+        "checkmodelfit",
+        savename("traceplot", (; metric), "pdf"),
+    )
     safesave(fpath, fig)
     @info "Wrote traceplots to $fpath ."
     println()
@@ -643,7 +649,11 @@ function ppc(df_some, chn_pred, metric)
     @info strcoverage
     let config = Dict(pairs((; metric)))
         tag!(config)
-        fpath = datadir("analyse_finals", savename("Coverage", config, "txt"))
+        fpath = datadir(
+            "analyse_finals",
+            "checkmodelfit",
+            savename("Coverage", config, "txt"),
+        )
         safesave(fpath, strcoverage)
     end
 
@@ -659,80 +669,45 @@ function ppc(df_some, chn_pred, metric)
         $"params.dgp.K_sq_orth" = round($"params.dgp.K_sq_orth"; digits=2)
     end
 
-    fig = Figure()
-    row, col = 1, 1
-    plts = Matrix{Any}(undef, 2, 2)
-    # Check whether there are trends in residuals for each regressor (e.g.
-    # nonlinearity I'm missing).
-    for dgpprop in [
-        "params.dgp.K",
-        "params.dgp.DX",
-        "params.dgp.rate_coverage_min",
-        "params.dgp.K_sq_orth",
-    ]
-        if col > 2
-            row += 1
-            col = 1
-        end
-        xticks = unique(df_some[:, dgpprop])
-        ax =
-            Axis(fig[row, col]; xticks, xlabel=pretty(Symbol(dgpprop[12:end])))
-
-        scale = maximum(df_some[:, dgpprop]) - minimum(df_some[:, dgpprop])
-        layers = (
-            AOG.mapping(
-                dgpprop => (x -> x + randn() * 0.01 * scale),
-                "$longmetric.res",
-            ) *
-            AOG.data(df_some) *
-            AOG.mapping(; color=AOGalgvar) *
-            AOG.visual(Scatter; markersize=5) +
-            AOG.mapping(dgpprop, "$longmetric.res") *
-            AOG.data(
-                @chain df_some begin
-                    @by dgpprop $"$longmetric.res" =
-                        median($"$longmetric.res")
-                end
-            ) *
-            AOG.visual(Scatter; marker=:hline, markersize=(40, 12))
-        )
-        # Have to log the output of draw! to be able to later add a legend.
-        plts[row, col] =
-            AOG.draw!(ax, layers, AOG.scales(; Color=(; palette=:tab20));)
-
-        col += 1
-    end
-
-    ax = content(fig[2, 1])
-    ax.ylabel = L"\textbf{Residual} ($%$(pretty_nolatex(longmetric))$)"
-    AOG.legend!(fig[:, 3], plts[2, 1]; tellheight=false)
-    # Legend(fig[2, 1], content(fig[2, 1]))
+    fig = residualplots(
+        df_some,
+        "$longmetric.res",
+        "$longmetric";
+        colorby=AOGalgvar,
+    )
+    resize_to_layout!(fig)
 
     let config = Dict(pairs((; metric)))
         tag!(config)
-        fpath =
-            plotsdir("analyse_finals", savename("Residuals", config, "pdf"))
+        fpath = plotsdir(
+            "analyse_finals",
+            "checkmodelfit",
+            savename("Residuals", config, "pdf"),
+        )
         safesave(fpath, fig)
         @info "Wrote residual plot to $fpath ."
     end
     display(fig)
     println()
 
-    for dgpprop in [
-        "params.dgp.K_sq_orth_std",
-        "params.dgp.K",
-        "params.dgp.DX",
-        "params.dgp.rate_coverage_min",
-    ]
-        scale = maximum(df_some[:, dgpprop]) - minimum(df_some[:, dgpprop])
-        layers =
-            AOG.data(@rsubset df_some $"params.algorithm" == "DT") *
-            AOG.mapping(
-                dgpprop => (x -> x + randn() * 0.01 * scale),
-                "$longmetric.res",
-            ) *
-            (AOG.visual(Scatter) + AOG.linear())
-        display(AOG.draw(layers))
+    for alg in unique(df_some.var"params.algorithm")
+        fig = residualplots(
+            (@rsubset df_some $"params.algorithm" == alg),
+            "$longmetric.res",
+            "$longmetric";
+        )
+        let config = Dict(pairs((; metric, alg)))
+            tag!(config)
+            fpath = plotsdir(
+                "analyse_finals",
+                "checkmodelfit",
+                savename("Residuals", config, "pdf"),
+            )
+            safesave(fpath, fig)
+            @info "Wrote residual plot to $fpath ."
+        end
+        @info "Residuals for $alg alone:"
+        display(fig)
         println()
     end
 
@@ -756,6 +731,7 @@ function ppc(df_some, chn_pred, metric)
         tag!(config)
         fpath = plotsdir(
             "analyse_finals",
+            "checkmodelfit",
             savename("ResidualsPerAlgorithm", config, "pdf"),
         )
         safesave(fpath, fig)
@@ -791,6 +767,7 @@ function ppc(df_some, chn_pred, metric)
             tag!(config)
             fpath = plotsdir(
                 "analyse_finals",
+                "checkmodelfit",
                 savename("PITGlobal", config, "pdf"),
             )
             safesave(fpath, fig)
@@ -837,6 +814,7 @@ function ppc(df_some, chn_pred, metric)
             tag!(config)
             fpath = plotsdir(
                 "analyse_finals",
+                "checkmodelfit",
                 savename("PITPerAlgorithm", config, "pdf"),
             )
             safesave(fpath, fig)
@@ -846,4 +824,88 @@ function ppc(df_some, chn_pred, metric)
     end
 
     return nothing
+end
+
+"""
+Plots for each of the predictor the residuals which are stored in `df_some[:,
+rescol]`.
+
+Metric is the name to put in the parentheses of the y axis label (will go
+through `pretty` before being displayed).
+
+`kwargs` are passed through to the `Axis` consturctor.
+"""
+function residualplots(
+    df_some,
+    rescol,
+    metric;
+    colorby=nothing,
+    height=150,
+    width=150,
+    kwargs...,
+)
+    fig = Figure()
+    row, col = 1, 1
+    plts = Matrix{Any}(undef, 2, 2)
+    # Check whether there are trends in residuals for each regressor (e.g.
+    # nonlinearity I'm missing).
+    for dgpprop in [
+        "params.dgp.K",
+        "params.dgp.DX",
+        "params.dgp.rate_coverage_min",
+        "params.dgp.K_sq_orth",
+    ]
+        if col > 2
+            row += 1
+            col = 1
+        end
+        xticks = unique(df_some[:, dgpprop])
+        ax = Axis(
+            fig[row, col];
+            xticks,
+            xlabel=pretty(Symbol(dgpprop[12:end])),
+            height,
+            width,
+            kwargs...,
+        )
+
+        # Point cloud.
+        scale = maximum(df_some[:, dgpprop]) - minimum(df_some[:, dgpprop])
+        layer1 =
+            AOG.data(df_some) *
+            AOG.mapping(dgpprop => (x -> x + randn() * 0.01 * scale), rescol) *
+            AOG.visual(Scatter; markersize=5)
+        if !isnothing(colorby)
+            layer1 *= AOG.mapping(; color=colorby)
+        end
+
+        # Show overall trend.
+        layer2 =
+            AOG.data(df_some) *
+            AOG.mapping(dgpprop, rescol) *
+            AOG.linear(; interval=nothing)
+        # Less easy to read than linear().
+        # AOG.visual(Scatter; marker=:hline, markersize=(20, 12))
+
+        layers = layer1 + layer2
+        # Have to log the output of draw! to be able to later add a legend.
+        plts[row, col] = if !isnothing(colorby)
+            AOG.draw!(ax, layers, AOG.scales(; Color=(; palette=:tab20));)
+        else
+            AOG.draw!(ax, layers)
+        end
+
+        col += 1
+    end
+
+    ax = content(fig[2, 1])
+    ax.ylabel = L"\textbf{Residual} ($%$(pretty_nolatex(metric))$)"
+
+    if !isnothing(color)
+        AOG.legend!(fig[:, 3], plts[2, 1]; tellheight=false)
+    end
+
+    resize_to_layout!(fig)
+
+    return fig
 end
