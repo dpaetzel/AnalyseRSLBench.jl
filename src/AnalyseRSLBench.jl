@@ -129,7 +129,7 @@ end
 
 # Copied from RunRSLBench/Plots.jl for simplicity.
 prettydict = Dict(
-    :DX => raw"D_\mathcal{X}",
+    :DX => raw"D_\mathbb{X}",
     :rate_coverage_min => raw"r_{\text{cov min}}",
     :K => raw"K",
     # :spread_min => raw"s_{\text{min}}",
@@ -173,13 +173,17 @@ prettydict = Dict(
     "metrics.dissim.sum_min_model2dgp" => raw"Σ^{(\text{M}\to\text{D})}",
     :K_sq_orth_std => raw"K^2_{(\text{orth std})}",
     "params.dgp.K" => raw"K",
-    "params.dgp.DX" => raw"D_\mathcal{X}",
+    "params.dgp.DX" => raw"D_\mathbb{X}",
     "params.dgp.rate_coverage_min" => raw"r_{\text{cov min}}",
     "params.dgp.K_sq_orth_std" => raw"K^2_{\text{orth std}}",
     "params.dgp.K_sq_orth" => raw"K^2_{\text{orth}}",
     :K_sq_orth => raw"K^2_{\text{orth}}",
     "params.dgp.K_sq" => raw"K^2",
     :K_sq => raw"K^2",
+    "β_K" => raw"β^{(K)}",
+    "β_K2" => raw"β^{(K^2)}",
+    "β_rcm" => raw"β^{(\text{rcm})}",
+    "β_DX" => raw"β^{(D_\mathbb{X})}",
 )
 pretty_nolatex(var) = prettydict[var]
 pretty(var) = L"%$(prettydict[var])"

@@ -393,17 +393,107 @@ function plot_sd_cross_algs(chn, coef)
     return density(uiae.SD_coef)
 end
 
-function plot_coef(chn, prefix)
-    params =
-        filter(x -> startswith(string(x), prefix), names(chn, :parameters))
-    fig = Figure(; size=(600, 400))
-    ax = Axis(fig[1, 1]; xlabel="Coefficient", ylabel="Algorithm")
-    for (i, p) in enumerate(params)
-        samples = vec(chn[:, p, :].data)
-        q = quantile(samples, [0.025, 0.5, 0.975])
-        scatter!(ax, [q[2]], [i]; color=:black)
-        rangebars!(ax, [i], [q[1]], [q[3]]; direction=:x)
+function analyse_coefs(df, metric)
+    set_mytheme!()
+
+    # Obtained by a single call of
+    # ```
+    # while (seed = rand(Int)) < 0; end; println(seed)
+    # ```
+    # on 2025-12-25 18:35.
+    rng = Random.Xoshiro(7758215693143114149)
+
+    cfg = config(metric)
+    fpath = "data/20-algorithms/sample_finals/" * cfg.fname_chain
+    chn = load_object(fpath)
+
+    # Prepare a map from `idx_algvar` to `algvar` (the parameter numbering uses
+    # `idx_algvar`).
+    algvarmap = @chain unique(df, "params.idx_algvar") begin
+        @rselect @astable begin
+            $"params.idx_algvar" = $"params.idx_algvar"
+            $"algvar" = ($"params.algorithm", $"params.variant")
+            $"out" = $"params.idx_algvar" => $"algvar"
+        end
+        Dict((_.out)...)
     end
-    ax.yticks = (1:length(params), string.(params))
-    return fig
+
+    # Preps for plotting are easier using DFs.
+    dfchn = DataFrame(chn)
+
+    dfchnstats = summarize_cols(
+        dfchn,
+        [
+            "q025" => v -> quantile(v, 0.025),
+            "q25" => v -> quantile(v, 0.25),
+            "med" => v -> median(v),
+            "q75" => v -> quantile(v, 0.75),
+            "q975" => v -> quantile(v, 0.975),
+        ],
+    )
+
+    # [1] = Parameter group name (e.g. β_K).
+    # [2] = Algorithm index (e.g. 1).
+    rx = Regex("^([^[]+)\\[(\\d+)\\]\$")
+    dfchnstats = @chain dfchnstats begin
+        # Only keep parameter columns, throw away the bookkeeping stuff.
+        @rsubset occursin(rx, $"column")
+        # Map β_DX[1] to β_DX.
+        @rtransform $"param" = match(rx, $"column")[1]
+        # Map β_DX[1] to "XCSF N100" etc.
+        @rtransform $"idx_algvar" = parse(Int, match(rx, $"column")[2])
+        @rtransform $"Algorithm" = join(algvarmap[$"idx_algvar"], " ")
+        # Family for coloring.
+        @rtransform $"alg" = algvarmap[$"idx_algvar"][1]
+    end
+
+    layers =
+        AOG.data(@chain dfchnstats begin
+            @rsubset $"param" ∈ ["β_DX", "β_K", "β_rcm", "β_K2"]
+            @rtransform $"param" = LaTeXString(pretty($"param"))
+            @orderby $"param"
+        end) *
+        AOG.mapping(;
+            # Ugly af but works with LaTeXString, while => AOG.presorted does not.
+            layout="param" => AOG.sorter([
+                LaTeXString(pretty("β_DX")),
+                LaTeXString(pretty("β_rcm")),
+                LaTeXString(pretty("β_K")),
+                LaTeXString(pretty("β_K2")),
+            ]),
+        ) *
+        AOG.mapping(; color="alg") *
+        (
+            AOG.mapping("Algorithm", "q025", "q975") *
+            AOG.visual(Rangebars; direction=:x) +
+            AOG.mapping("Algorithm", "q25", "q75") *
+            AOG.visual(Rangebars; direction=:x, linewidth=3) +
+            AOG.mapping("med", "Algorithm") *
+            AOG.visual(Scatter; markersize=10, marker=:vline)
+        ) + AOG.mapping(0) * AOG.visual(VLines; linestyle=:dash)
+    fig = AOG.draw(
+        layers;
+        facet=(; linkxaxes=:none),
+        legend=(; show=false),
+        # axis=(; xticks=CairoMakie.WilkinsonTicks(7)),
+        # axis=(; xticks=CairoMakie.LinearTicks(5)),
+    )
+    display(fig)
+    println()
+
+    Main.@infiltrate
+    error("Infiltrated")
+
+    return nothing
+end
+
+function summarize_cols(df, transforms::Vector{Pair{String,Function}})
+    colnames = names(df)
+    rows = [
+        (;
+            column=col,
+            (Symbol(label) => f(df[:, col]) for (label, f) in transforms)...,
+        ) for col in colnames
+    ]
+    return DataFrame(rows)
 end
