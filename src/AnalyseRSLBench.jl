@@ -42,6 +42,16 @@ macro showall(arg)
     end
 end
 
+function DrWatson._wsave(filename, fig::Figure, args...; kwargs...)
+    return CairoMakie.save(filename, fig)
+end
+
+function DrWatson._wsave(filename, str::String, args...; kwargs...)
+    return open(filename, "w") do io
+        return write(io, str)
+    end
+end
+
 # Copied from RunRSLBench.jl for simplicity.
 function confirm(prompt::String="Continue?"; default::Bool=true)
     options = default ? "Y/n" : "y/N"
