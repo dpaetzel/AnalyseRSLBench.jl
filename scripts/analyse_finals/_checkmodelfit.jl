@@ -1,0 +1,441 @@
+function checkmodelfit(df, metric)
+    # Obtained by a single call of
+    # ```
+    # while (seed = rand(Int)) < 0; end; println(seed)
+    # ```
+    # on 2025-12-23 15:42.
+    rng = Random.Xoshiro(2113827501564185384)
+
+    cfg = config(metric)
+    fpath = "data/20-algorithms/sample_finals/" * cfg.fname_chain
+    chn = load_object(fpath)
+
+    _diagnostics(df, chn, metric)
+
+    # Subsample a couple of rows from `df`, kinda stratified.
+    df_some = @chain df begin
+        shuffle(rng, _)
+        @groupby Cols(
+            # "params.algorithm",
+            groupby_algvar...,
+            "params.dgp.DX",
+            "params.dgp.K",
+        )
+        combine(_, x -> first(x, 10))
+        # Use this for faster prototyping.
+        # combine(_, x -> first(x, 2))
+    end
+
+    n_algvars = length(unique(df.var"params.idx_algvar"))
+    n_dgps = length(unique(df.var"params.idx_dgp"))
+
+    # For each row in the original data, get a distribution over `y`
+    # according to the model.
+    @info "Sampling from posterior predictive distribution …"
+    chn_pred = predict(
+        rng,
+        cfg.modelfun(
+            n_algvars,
+            n_dgps,
+            df_some.var"params.idx_algvar",
+            df_some.var"params.idx_dgp",
+            df_some.var"params.dgp.DX_std",
+            df_some.var"params.dgp.K_std",
+            df_some.var"params.dgp.rcm_std",
+            df_some.var"params.dgp.K_sq_orth_std";
+            cfg.kwargs...,
+        ),
+        chn,
+    )
+    @info "Got sample from posterior predictive distribution."
+
+    ppc(df_some, chn_pred, metric)
+
+    return nothing
+end
+
+function checkmodelfit(df=loadfinals())
+    set_mytheme!()
+
+    for metric in ["nrules", "mae", "d0"]
+        checkmodelfit(df, metric)
+    end
+end
+
+"""
+`df` is the run data that the statistical model was conditioned on.
+
+`chn` is the `Chains` object obtained from sampling the model.
+
+`metric` is a label used in the file names.
+"""
+function _diagnostics(df, chn, metric)
+    _rhat = string(summarystats(summarystats(chn)[:, :rhat]))
+    @info "rhat statistics for $metric\n" * _rhat
+    ess_bulk = string(summarystats(summarystats(chn)[:, :ess_bulk]))
+    @info "ess_bulk statistics for $metric\n" * ess_bulk
+    ess_tail = string(summarystats(summarystats(chn)[:, :ess_tail]))
+    @info "ess_tail statistics for $metric\n" * ess_tail
+    fpath = datadir(
+        "analyse_finals",
+        "checkmodelfit",
+        savename("diagnostics", (; metric), "txt"),
+    )
+    safesave(fpath, join([_rhat, ess_bulk, ess_tail], "\n\n"))
+    println("Wrote rhat/ESS diagnostics to $fpath .")
+
+    params = MCMCChains.names(chn, :parameters)
+    fig = _mytraceplot(chn, _sample_by_prefix(params, 3))
+    display(fig)
+    fpath = plotsdir(
+        "analyse_finals",
+        "checkmodelfit",
+        savename("traceplot", (; metric), "pdf"),
+    )
+    safesave(fpath, fig)
+    @info "Wrote traceplots to $fpath ."
+    println()
+
+    return nothing
+end
+
+function _mytraceplot(
+    chn,
+    params=names(chn, :parameters)[1:min(6, length(names(chn, :parameters)))],
+)
+    n = length(params)
+    fig = Figure(; size=(800, 150n))
+    for (i, p) in enumerate(params)
+        ax = Axis(fig[i, 1]; ylabel=string(p))
+        for c in 1:size(chn, 3)
+            lines!(ax, chn[:, p, c].data; linewidth=0.5)
+        end
+    end
+    return fig
+end
+
+"""
+    _sample_by_prefix(syms::Vector{Symbol}, k::Int) -> Vector{Symbol}
+
+Sample `k` random entries from each prefix group in `syms`.
+
+Symbols are grouped by their prefix (the part before `[`), then `k` elements
+are sampled without replacement from each group. Returns a flattened vector.
+
+# Examples
+```julia
+syms = [Symbol("α[1]"), Symbol("α[2]"), Symbol("β[1]"), Symbol("β[2]")]
+sample_by_prefix(syms, 1)  # e.g., [Symbol("α[2]"), Symbol("β[1]")]
+```
+"""
+function _sample_by_prefix(syms::Vector{Symbol}, k::Int)
+    # Group by prefix (everything before the "[").
+    groups = Dict{String,Vector{Symbol}}()
+    for s in syms
+        prefix = split(String(s), "[")[1]
+        push!(get!(groups, prefix, Symbol[]), s)
+    end
+
+    # Sample k from each group
+    return vcat(
+        [
+            sample(g, min(k, length(g)); replace=false) for g in values(groups)
+        ]...,
+    )
+end
+
+"""
+Posterior predictive checks.
+"""
+function ppc(df_some, chn_pred, metric)
+    longmetric = config(metric).longname
+
+    # Shape: (nsample*nchains) × nrow(df_some).
+    y_pred = Array(chn_pred[:, ["y[$i]" for i in 1:nrow(df_some)], :])
+
+    # Get the observed values that the model was conditioned on.
+    y_obs = df_some[:, longmetric]
+
+    # Compute posterior predictive intervals and compare.
+    hdi = 90
+    lhdi = (1 - hdi / 100) / 2
+    uhdi = 1 - lhdi
+    ncovered = 0
+    for i in 1:nrow(df_some)
+        q = quantile(y_pred[:, i], [lhdi, 0.5, uhdi])
+        obs = y_obs[i]
+        covered = q[1] ≤ obs ≤ q[3]
+        ncovered += covered
+        if !covered
+            println(
+                "Obs $i: y=$obs, 90% CI=[$(round(q[1], digits=3)), $(round(q[3], digits=3))], covered=$covered",
+            )
+        end
+    end
+    rate_covered = round(ncovered / nrow(df_some) * 100)
+    strcoverage =
+        "$ncovered/$(nrow(df_some)) ≈ $rate_covered % observations are " *
+        "covered by their $(hdi)% posterior predictive interval."
+    @info strcoverage
+    let config = Dict(pairs((; metric)))
+        tag!(config)
+        fpath = datadir(
+            "analyse_finals",
+            "checkmodelfit",
+            savename("Coverage", config, "txt"),
+        )
+        safesave(fpath, strcoverage)
+    end
+
+    # Use medians of the output distributions as predictors for the next checks.
+    y_pred_med = median.(eachcol(y_pred))
+    # Compute residuals.
+    @transform! df_some $"$longmetric.res" = y_pred_med .- $longmetric
+
+    # Just for the sake of plottin.
+    @rtransform! df_some begin
+        $"params.dgp.K_sq_orth_std" =
+            round($"params.dgp.K_sq_orth_std"; digits=2)
+        $"params.dgp.K_sq_orth" = round($"params.dgp.K_sq_orth"; digits=2)
+    end
+
+    fig = residualplots(
+        df_some,
+        "$longmetric.res",
+        "$longmetric";
+        colorby=AOGalgvar,
+    )
+    resize_to_layout!(fig)
+
+    let config = Dict(pairs((; metric)))
+        tag!(config)
+        fpath = plotsdir(
+            "analyse_finals",
+            "checkmodelfit",
+            savename("Residuals", config, "pdf"),
+        )
+        safesave(fpath, fig)
+        @info "Wrote residual plot to $fpath ."
+    end
+    display(fig)
+    println()
+
+    for alg in unique(df_some.var"params.algorithm")
+        fig = residualplots(
+            (@rsubset df_some $"params.algorithm" == alg),
+            "$longmetric.res",
+            "$longmetric";
+        )
+        let config = Dict(pairs((; metric, alg)))
+            tag!(config)
+            fpath = plotsdir(
+                "analyse_finals",
+                "checkmodelfit",
+                savename("Residuals", config, "pdf"),
+            )
+            safesave(fpath, fig)
+            @info "Wrote residual plot to $fpath ."
+        end
+        @info "Residuals for $alg alone:"
+        display(fig)
+        println()
+    end
+
+    # Residuals by algorithm: Box plots of residuals grouped by algorithm. If
+    # one algorithm has systematically biased predictions, the model is missing
+    # something algorithm-specific.
+    layers =
+        AOG.data(@orderby df_some $"params.algorithm") *
+        AOG.mapping(AOGalgvar, "$longmetric.res") *
+        AOG.visual(BoxPlot)
+    fig = AOG.draw(
+        layers;
+        axis=(;
+            xticklabelrotation=pi / 4,
+            ylabel=L"\textbf{Residual} ($%$(pretty_nolatex(longmetric))$)",
+            xlabel="Algorithm variant",
+        ),
+    )
+    display(fig)
+    let config = Dict(pairs((; metric)))
+        tag!(config)
+        fpath = plotsdir(
+            "analyse_finals",
+            "checkmodelfit",
+            savename("ResidualsPerAlgorithm", config, "pdf"),
+        )
+        safesave(fpath, fig)
+        @info "Wrote per-algorithm residual plot to $fpath ."
+    end
+    println()
+
+    # Tail behavior: The Gamma assumption implies a specific skewness. Check
+    # whether extreme observations appear more/less often than predicted.
+    #
+    # Probability integral transform (PIT). For each observation, compute where
+    # it falls in its posterior predictive CDF. If the model is correct, these
+    # values should be Uniform(0,1).
+    #
+    # https://avehtari.github.io/BDA_R_demos/demos_ch6/demo6_4.html
+    #
+    # Tail area probabilities of marginal predictive distributions, aka
+    # probability integral transformation (PIT).
+    #
+    # pit[i] = mean(y_pred[:, i] .≤ y_obs[i]) counts what fraction of posterior
+    # predictive samples fall below the observation. That's an empirical
+    # estimate of F_i(y_obs[i]).
+    #
+    # If Y is drawn from a distribution with CDF F, then F(Y) ~ Uniform(0,1).
+    let pit_values = [mean(y_pred[:, i] .≤ y_obs[i]) for i in 1:length(y_obs)]
+        fig = Figure()
+        ax = Axis(fig[1, 1]; xlabel="Predictive quantile", ylabel="Count")
+        nbins = 10
+        hist!(ax, pit_values; bins=nbins)
+        hlines!(ax, length(pit_values) / nbins; linestyle=:dash, color=:black)
+        display(fig)
+        let config = Dict(pairs((; metric)))
+            tag!(config)
+            fpath = plotsdir(
+                "analyse_finals",
+                "checkmodelfit",
+                savename("PITGlobal", config, "pdf"),
+            )
+            safesave(fpath, fig)
+            @info "Wrote global PIT plot to $fpath ."
+        end
+        println()
+    end
+
+    # Also compute PIT histograms per-algorithm to check whether there are
+    # differences that would skew my results too much.
+    df_some[!, :y_pred] = eachrow(y_pred')
+    df_some = sort(df_some, "params.algorithm")
+    let row = 1, col = 1
+        fig = Figure()
+        for sdf in (@groupby df_some ["params.algorithm", "params.variant"])
+            # for (alg, var) in
+            #     eachrow(unique(@select df_some $"params.algorithm" $"params.variant"))
+            if col > 4
+                col = 1
+                row += 1
+            end
+
+            alg, var = sdf[1, "params.algorithm"], sdf[1, "params.variant"]
+
+            # ax = Axis(fig[1, 1]; xlabel="Predictive quantile", ylabel="Count")
+            ax = Axis(fig[row, col]; title="$alg $var")
+            pit_values = [
+                mean(sdf[i, :y_pred] .≤ sdf[i, longmetric]) for
+                i in 1:nrow(sdf)
+            ]
+            nbins = 10
+            hist!(ax, pit_values; bins=nbins)
+            hlines!(
+                ax,
+                length(pit_values) / nbins;
+                linestyle=:dash,
+                color=:black,
+            )
+
+            col += 1
+        end
+        display(fig)
+        let config = Dict(pairs((; metric)))
+            tag!(config)
+            fpath = plotsdir(
+                "analyse_finals",
+                "checkmodelfit",
+                savename("PITPerAlgorithm", config, "pdf"),
+            )
+            safesave(fpath, fig)
+            @info "Wrote per-algorithm PIT plot to $fpath ."
+        end
+        println()
+    end
+
+    return nothing
+end
+
+"""
+Plots for each of the predictor the residuals which are stored in `df_some[:,
+rescol]`.
+
+Metric is the name to put in the parentheses of the y axis label (will go
+through `pretty` before being displayed).
+
+`kwargs` are passed through to the `Axis` consturctor.
+"""
+function residualplots(
+    df_some,
+    rescol,
+    metric;
+    colorby=nothing,
+    height=150,
+    width=150,
+    kwargs...,
+)
+    fig = Figure()
+    row, col = 1, 1
+    plts = Matrix{Any}(undef, 2, 2)
+    # Check whether there are trends in residuals for each regressor (e.g.
+    # nonlinearity I'm missing).
+    for dgpprop in [
+        "params.dgp.K",
+        "params.dgp.DX",
+        "params.dgp.rate_coverage_min",
+        "params.dgp.K_sq_orth",
+    ]
+        if col > 2
+            row += 1
+            col = 1
+        end
+        xticks = unique(df_some[:, dgpprop])
+        ax = Axis(
+            fig[row, col];
+            xticks,
+            xlabel=pretty(Symbol(dgpprop[12:end])),
+            height,
+            width,
+            kwargs...,
+        )
+
+        # Point cloud.
+        scale = maximum(df_some[:, dgpprop]) - minimum(df_some[:, dgpprop])
+        layer1 =
+            AOG.data(df_some) *
+            AOG.mapping(dgpprop => (x -> x + randn() * 0.01 * scale), rescol) *
+            AOG.visual(Scatter; markersize=5)
+        if !isnothing(colorby)
+            layer1 *= AOG.mapping(; color=colorby)
+        end
+
+        # Show overall trend.
+        layer2 =
+            AOG.data(df_some) *
+            AOG.mapping(dgpprop, rescol) *
+            AOG.linear(; interval=nothing)
+        # Less easy to read than linear().
+        # AOG.visual(Scatter; marker=:hline, markersize=(20, 12))
+
+        layers = layer1 + layer2
+        # Have to log the output of draw! to be able to later add a legend.
+        plts[row, col] = if !isnothing(colorby)
+            AOG.draw!(ax, layers, AOG.scales(; Color=(; palette=:tab20));)
+        else
+            AOG.draw!(ax, layers)
+        end
+
+        col += 1
+    end
+
+    ax = content(fig[2, 1])
+    ax.ylabel = L"\textbf{Residual} ($%$(pretty_nolatex(metric))$)"
+
+    if !isnothing(color)
+        AOG.legend!(fig[:, 3], plts[2, 1]; tellheight=false)
+    end
+
+    resize_to_layout!(fig)
+
+    return fig
+end
