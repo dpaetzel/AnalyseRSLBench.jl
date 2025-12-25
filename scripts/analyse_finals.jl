@@ -336,6 +336,62 @@ function plot_coef(chn, prefix)
     return fig
 end
 
+function analyse_d0(df)
+    @rtransform! df $"metrics.dissim.alt" =
+        (
+            $"metrics.dissim.sum_min_dgp2model" / $"params.dgp.K" +
+            $"metrics.dissim.sum_min_model2dgp" /
+            $"metrics.nrules_incldefault"
+        ) / 2
+
+    @show count(==(0), df.var"metrics.dissim")
+    @show count(==(0), df.var"metrics.dissim") / nrow(df)
+
+    display(
+        @chain df begin
+            @by Cols(groupby_algvar) @astable begin
+                $"metrics.dissim==0" = count(==(0), $"metrics.dissim")
+                $"total" = length($"metrics.dissim")
+                $"rate metrics.dissim==0" = $"metrics.dissim==0" ./ $"total"
+            end
+        end
+    )
+
+    # Did that in the model as well.
+    @rtransform! df $"metrics.dissim" = max($"metrics.dissim", 1e-6)
+
+    layers = AOG.data(df) * AOG.mapping("metrics.dissim") * AOG.histogram()
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    layers =
+        AOG.data(sort(df, ["params.algorithm"])) *
+        AOG.mapping("metrics.dissim"; layout=AOGalgvar) *
+        AOG.histogram(; bins=30)
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    layers =
+        AOG.data(sort(df, ["params.algorithm"])) *
+        AOG.mapping("metrics.dissim.alt"; layout=AOGalgvar) *
+        AOG.histogram()
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    layers =
+        AOG.data(sort(df, ["params.algorithm"])) *
+        AOG.mapping("metrics.dissim" => log; layout=AOGalgvar) *
+        AOG.histogram(; bins=30)
+    fig = AOG.draw(layers)
+    display(fig)
+    println()
+
+    return nothing
+end
+
 function analyse_d0_parts(df)
     layers =
         AOG.data(df) *
