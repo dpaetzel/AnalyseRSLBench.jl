@@ -60,7 +60,7 @@ if test $metric = "mae"
             --nodelist=(string join "," $nodes) \
             --nodes=1 \
             --dependency=afterok:$deps \
-            --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs \
+            --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs,ALTPRIOR=$altprior \
             scripts/sample_finals.sbatch)
 
         echo "Started $metric $randeffs JOBID=$jobid."
@@ -77,7 +77,7 @@ else if test $metric = "nrules"
                 --nodelist=(string join "," $nodes) \
                 --nodes=1 \
                 --dependency=afterok:$deps \
-                --export=ALL,METRIC=$metric,NSAMPLE=2000,LOGNORMALMEAN=$lognormalmean,RANDEFFS=$randeffs \
+                --export=ALL,METRIC=$metric,NSAMPLE=2000,LOGNORMALMEAN=$lognormalmean,RANDEFFS=$randeffs,ALTPRIOR=$altprior \
                 scripts/sample_finals.sbatch)
 
             echo "Started $metric $randeffs $lognormalmean JOBID=$jobid."
@@ -93,7 +93,7 @@ else if test $metric = "d0"
             --nodelist=(string join "," $nodes) \
             --nodes=1 \
             --dependency=afterok:$deps \
-            --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs \
+            --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs,ALTPRIOR=$altprior \
             scripts/sample_finals.sbatch)
 
         echo "Started $metric $randeffs JOBID=$jobid."
