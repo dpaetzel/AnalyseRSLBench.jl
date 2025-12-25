@@ -413,6 +413,10 @@ function loadfinals(; reload=false)
     return df
 end
 
+function prefixdict(dict, prefix)
+    return Dict("$prefix$k" => v for (k, v) in pairs(dict))
+end
+
 function sample_model(
     label,
     modelfun,
@@ -427,7 +431,27 @@ function sample_model(
 )
     # Note down config at the start in case Git HEAD moves while this is
     # running.
-    config = tag!(Dict(pairs((; seed, nsample, nchains, kwargs...))))
+    config = tag!(
+        Dict(
+            pairs((;
+                seed,
+                seedtrain,
+                nsample,
+                nchains,
+                ensureminimum,
+                altprior,
+            )),
+        ),
+    )
+    for (k, v) in pairs(kwargs)
+        if v isa NamedTuple
+            config = merge(config, prefixdict(Dict(pairs(v)), "$k."))
+        else
+            config[k] = v
+        end
+    end
+    config =
+        Dict(replace(string(k), "_" => "-") => v for (k, v) in pairs(config))
 
     df = loadfinals()
 
