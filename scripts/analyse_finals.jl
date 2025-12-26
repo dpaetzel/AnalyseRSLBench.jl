@@ -432,6 +432,12 @@ function analyse_coefs(df, metric)
         ],
     )
 
+    quantile_ranges =
+        AOG.mapping("Algorithm", "q025", "q975") *
+        AOG.visual(Rangebars; direction=:x) +
+        AOG.mapping("Algorithm", "q25", "q75") *
+        AOG.visual(Rangebars; direction=:x, linewidth=3)
+
     # [1] = Parameter group name (e.g. β_K).
     # [2] = Algorithm index (e.g. 1).
     rx = Regex("^([^[]+)\\[(\\d+)\\]\$")
