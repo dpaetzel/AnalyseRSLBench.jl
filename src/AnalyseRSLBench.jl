@@ -18,6 +18,7 @@ using Arrow
 using CSV
 using Dates
 using JLD2
+using Latexify
 using LibPQ
 using LinearAlgebra
 using Random
@@ -29,6 +30,8 @@ export @showall,
     confirm,
     hpo_dgps,
     loadfinals,
+    LaTeXTable,
+    MDTable,
     pretty,
     pretty_nolatex,
     prettyval,
@@ -39,6 +42,32 @@ export @showall,
 macro showall(arg)
     return quote
         show(stdout, "text/plain", $(esc(arg)))
+    end
+end
+
+"""
+Wrapper to be able to define `_wsave`.
+"""
+struct LaTeXTable
+    df::DataFrame
+end
+
+struct MDTable
+    df::DataFrame
+end
+
+function DrWatson._wsave(filename, tab::LaTeXTable, args...; kwargs...)
+    return open(filename, "w") do io
+        return println(io, latexify(string.(tab.df); env=:table))
+    end
+end
+
+function DrWatson._wsave(filename, tab::MDTable, args...; kwargs...)
+    return open(filename, "w") do io
+        return println(
+            io,
+            latexify(string.(tab.df); env=:mdtable, latex=false),
+        )
     end
 end
 
@@ -184,6 +213,9 @@ prettydict = Dict(
     "β_K2" => raw"β^{(K^2)}",
     "β_rcm" => raw"β^{(\text{rcm})}",
     "β_DX" => raw"β^{(D_\mathbb{X})}",
+    "nrules" => raw"K^{(\text{obs})}",
+    "d0" => raw"d^{(\text{O})}",
+    "mae" => raw"\text{MAE}^{(\text{O})}",
 )
 pretty_nolatex(var) = prettydict[var]
 pretty(var) = L"%$(prettydict[var])"

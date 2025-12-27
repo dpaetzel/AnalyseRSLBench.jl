@@ -52,13 +52,21 @@ function allanalyses(; reload=false)
 
     # analyse_prior(…)
 
-    checkmodelfit(df)
+    if confirm("Run model checks?")
+        checkmodelfit(df)
+    end
 
-    analyse_coefs(df)
+    for metric in ["mae", "nrules", "d0"]
+        analyse_coefs(df, metric)
+    end
 
-    analyse_d0_parts(df)
+    if confirm("Run d0 part analyses?")
+        analyse_d0_parts(df)
+    end
 
-    analyse_prior_sens(df)
+    if confirm("Perform prior sensitivity analysis?")
+        analyse_prior_sens(df)
+    end
 
     return nothing
 end
@@ -432,11 +440,13 @@ function analyse_coefs(df, metric)
         ],
     )
 
-    quantile_ranges =
+    quantile95_ranges =
         AOG.mapping("Algorithm", "q025", "q975") *
-        AOG.visual(Rangebars; direction=:x) +
+        AOG.visual(Rangebars; direction=:x)
+    quantile50_ranges =
         AOG.mapping("Algorithm", "q25", "q75") *
         AOG.visual(Rangebars; direction=:x, linewidth=3)
+    quantile_ranges = quantile95_ranges + quantile50_ranges
 
     # [1] = Parameter group name (e.g. β_K).
     # [2] = Algorithm index (e.g. 1).
@@ -470,10 +480,7 @@ function analyse_coefs(df, metric)
         ) *
         AOG.mapping(; color="alg") *
         (
-            AOG.mapping("Algorithm", "q025", "q975") *
-            AOG.visual(Rangebars; direction=:x) +
-            AOG.mapping("Algorithm", "q25", "q75") *
-            AOG.visual(Rangebars; direction=:x, linewidth=3) +
+            quantile_ranges +
             AOG.mapping("med", "Algorithm") *
             AOG.visual(Scatter; markersize=10, marker=:vline)
         ) + AOG.mapping(0) * AOG.visual(VLines; linestyle=:dash)
@@ -481,14 +488,104 @@ function analyse_coefs(df, metric)
         layers;
         facet=(; linkxaxes=:none),
         legend=(; show=false),
-        # axis=(; xticks=CairoMakie.WilkinsonTicks(7)),
-        # axis=(; xticks=CairoMakie.LinearTicks(5)),
+        axis=(; height=200, width=200),
     )
+    resize_to_layout!(fig)
     display(fig)
     println()
+    fpath = datadir(
+        "analyse_finals",
+        "analyse_coefs",
+        savename("RangebarsCoefPosteriors", (; metric), "pdf"),
+    )
+    safesave(fpath, fig)
+    println("Wrote $metric coef posterior rangebars to $fpath .")
 
-    Main.@infiltrate
-    error("Infiltrated")
+    # Since predictors are centered, α is the grid-averaged expected log(MAE).
+    let mat = Matrix(@select dfchn Cols(r"^α\[\d+\]$"))
+        matranks = reduce(hcat, ordinalrank.(eachrow(mat)))'
+        dfchnranksα = DataFrame(matranks, :auto)
+
+        dfchnranksαstats = summarize_cols(
+            dfchnranksα,
+            [
+                "q025" => v -> quantile(v, 0.025),
+                "q25" => v -> quantile(v, 0.25),
+                "med" => v -> median(v),
+                "mean" => v -> mean(v),
+                "q75" => v -> quantile(v, 0.75),
+                "q975" => v -> quantile(v, 0.975),
+            ],
+        )
+
+        rx = Regex("^x(\\d+)\$")
+        dfchnranksαstats = @chain dfchnranksαstats begin
+            # Map x1 to "XCSF N100" etc.
+            @rtransform $"idx_algvar" = parse(Int, match(rx, $"column")[1])
+            @rtransform $"Algorithm" = join(algvarmap[$"idx_algvar"], " ")
+            # Family for coloring.
+            @rtransform $"alg" = algvarmap[$"idx_algvar"][1]
+        end
+
+        let dfchnstats = dfchnranksαstats
+            layers =
+                AOG.data(dfchnstats) *
+                AOG.mapping(; color="alg") *
+                (
+                    quantile95_ranges +
+                    AOG.mapping("mean", "Algorithm") *
+                    AOG.visual(Scatter; markersize=10, marker=:vline)
+                )
+            # + AOG.mapping(0) * AOG.visual(VLines; linestyle=:dash)
+            fig = AOG.draw(
+                layers;
+                # figure=(; size=(450, 300)),
+                facet=(; linkxaxes=:none),
+                legend=(; show=false),
+                axis=(;
+                    xticks=1:11,
+                    xlabel=L"\textbf{%$(pretty(metric)) rank (mean)}",
+                    height=200,
+                    width=200,
+                ),
+                # axis=(; xticks=CairoMakie.WilkinsonTicks(7)),
+                # axis=(; xticks=CairoMakie.LinearTicks(5)),
+            )
+            resize_to_layout!(fig)
+            display(fig)
+            println()
+
+            fpath = datadir(
+                "analyse_finals",
+                "analyse_coefs",
+                savename("RangebarsRanks", (; metric), "pdf"),
+            )
+            safesave(fpath, fig)
+            println("Wrote $metric rank rangebars to $fpath .")
+        end
+
+        let dfchnranksαtop3probs = mapcols(dfchnranksα) do col
+                return count(<=(3), col) / length(col)
+            end
+            dfchnranksαtop3probs = @chain stack(dfchnranksαtop3probs) begin
+                # Map x1 to "XCSF N100" etc.
+                @rtransform $"idx_algvar" =
+                    parse(Int, match(rx, $"variable")[1])
+                @rtransform $"Algorithm" =
+                    join(algvarmap[$"idx_algvar"], " ")
+                # Family for coloring.
+                @rtransform $"alg" = algvarmap[$"idx_algvar"][1]
+            end
+            display(dfchnranksαtop3probs)
+            fpath = datadir(
+                "20-algorithms",
+                "analyse_finals",
+                savename("top3probs", (; metric), "md"),
+            )
+            safesave(fpath, MDTable(dfchnranksαtop3probs))
+            @info "Saved top3 rank probabilities to $fpath ."
+        end
+    end
 
     return nothing
 end
