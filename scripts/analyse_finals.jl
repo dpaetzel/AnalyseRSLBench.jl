@@ -148,6 +148,14 @@ function _overview(df, metric)
     display(@by df ["params.idx_algvar"] :metric_mean = mean($metric))
     println()
 
+    display(
+        summarystats(
+            (@by df ["params.idx_algvar"] :metric_mean =
+                mean($metric)).metric_mean,
+        ),
+    )
+    println()
+
     println(
         "Mean SD per grid cell: ",
         mean(
@@ -157,11 +165,32 @@ function _overview(df, metric)
     )
     println()
 
-    let incellcv =
-            (@by df Cols(groupby_algvar, groupby_dgp) $"out" =
-                std($metric) / mean($metric)).out
+    let incellcv = (@by df Cols(groupby_algvar, groupby_dgp) $"CV" =
+            std($metric) / mean($metric))
         println("Summary stats of CV of all DGP×Algvar combos")
-        display(summarystats(incellcv))
+        display(summarystats(incellcv.CV))
+
+        let df = @chain df begin
+                @by Cols(groupby_algvar, groupby_dgp) @astable begin
+                    # Means are required for NegBin model.
+                    $"mean" = mean($metric)
+                    $"CV" = std($metric) / mean($metric)
+                    # For NegBin model.
+                    $"implied_r" = 1 / (($"CV")^2 - 1 / $"mean")
+                end
+            end
+            println(
+                "Summary stats of CV per algvar (mean over algvar×DGP summaries)",
+            )
+            display(sort(@by df Cols(groupby_algvar) begin
+                $"CV.median" = median($"CV")
+                $"CV.mean" = mean($"CV")
+                $"mean.median" = median($"mean")
+                $"mean.mean" = mean($"mean")
+                $"implied_r.median" = median($"implied_r")
+                $"implied_r.mean" = mean($"implied_r")
+            end))
+        end
     end
 
     return nothing

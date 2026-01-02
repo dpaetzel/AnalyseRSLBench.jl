@@ -69,7 +69,7 @@ if test $metric = "mae"
     end
 else if test $metric = "nrules"
     set -l randeffss none
-    set -l lognormalmeans 2 3 4
+    set -l lognormalmeans 2.0 3.0
     for randeffs in $randeffss
         for lognormalmean in $lognormalmeans
             # --nodelist only works as I intend it to if --nodes=1.
