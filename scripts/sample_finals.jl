@@ -36,6 +36,7 @@ end
         nchains;
         randeffs=Symbol(randeffs),
         lognormalmean,
+        altprior,
     )
 
     return nothing
