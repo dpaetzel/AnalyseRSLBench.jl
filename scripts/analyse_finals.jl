@@ -19,7 +19,7 @@ using AnalyseRSLBench
 
 include("_sample_finals.jl")
 include("_config.jl")
-include("analyse_finals/_checkmodelfit.jl")
+include("_checkmodelfit.jl")
 
 groupby_grid =
     ["params.dgp.DX", "params.dgp.K", "params.dgp.rate_coverage_min"]
