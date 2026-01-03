@@ -1,4 +1,4 @@
-function checkmodelfit(df, metric)
+function checkmodelfit(metric::String; df=loadfinals(), config=config)
     # Obtained by a single call of
     # ```
     # while (seed = rand(Int)) < 0; end; println(seed)
@@ -7,10 +7,15 @@ function checkmodelfit(df, metric)
     rng = Random.Xoshiro(2113827501564185384)
 
     cfg = config(metric)
-    fpath = "data/20-algorithms/sample_finals/" * cfg.fname_chain
-    chn = load_object(fpath)
+    fname = cfg.fname_chain
+    dirname_out = splitext(fname)[1]
 
-    _diagnostics(df, chn, metric)
+    fpath = "data/20-algorithms/sample_finals/" * fname
+    @info "Loading chain from path $fpath …"
+    chn = load_object(fpath)
+    @info "Loaded chain."
+
+    _diagnostics(df, chn, metric; dirname_out)
 
     # Subsample a couple of rows from `df`, kinda stratified.
     df_some = @chain df begin
@@ -49,16 +54,16 @@ function checkmodelfit(df, metric)
     )
     @info "Got sample from posterior predictive distribution."
 
-    ppc(df_some, chn_pred, metric)
+    ppc(df_some, chn_pred, metric; dirname_out)
 
     return nothing
 end
 
-function checkmodelfit(df=loadfinals())
+function checkmodelfit(df=loadfinals(); config=config)
     set_mytheme!()
 
-    for metric in ["nrules", "mae", "d0"]
-        checkmodelfit(df, metric)
+    for metric in ["mae", "d0", "nrules"]
+        checkmodelfit(metric; df, config)
     end
 end
 
@@ -69,7 +74,7 @@ end
 
 `metric` is a label used in the file names.
 """
-function _diagnostics(df, chn, metric)
+function _diagnostics(df, chn, metric; dirname_out)
     _rhat = string(summarystats(summarystats(chn)[:, :rhat]))
     @info "rhat statistics for $metric\n" * _rhat
     ess_bulk = string(summarystats(summarystats(chn)[:, :ess_bulk]))
@@ -79,6 +84,7 @@ function _diagnostics(df, chn, metric)
     fpath = datadir(
         "analyse_finals",
         "checkmodelfit",
+        dirname_out,
         savename("diagnostics", (; metric), "txt"),
     )
     safesave(fpath, join([_rhat, ess_bulk, ess_tail], "\n\n"))
@@ -90,6 +96,7 @@ function _diagnostics(df, chn, metric)
     fpath = plotsdir(
         "analyse_finals",
         "checkmodelfit",
+        dirname_out,
         savename("traceplot", (; metric), "pdf"),
     )
     safesave(fpath, fig)
@@ -147,7 +154,7 @@ end
 """
 Posterior predictive checks.
 """
-function ppc(df_some, chn_pred, metric)
+function ppc(df_some, chn_pred, metric; dirname_out)
     longmetric = config(metric).longname
 
     # Shape: (nsample*nchains) × nrow(df_some).
@@ -182,6 +189,7 @@ function ppc(df_some, chn_pred, metric)
         fpath = datadir(
             "analyse_finals",
             "checkmodelfit",
+            dirname_out,
             savename("Coverage", config, "txt"),
         )
         safesave(fpath, strcoverage)
@@ -190,7 +198,7 @@ function ppc(df_some, chn_pred, metric)
     # Use medians of the output distributions as predictors for the next checks.
     y_pred_med = median.(eachcol(y_pred))
     # Compute residuals.
-    @transform! df_some $"$longmetric.res" = y_pred_med .- $longmetric
+    @transform! df_some $"$longmetric.res" = $longmetric .- y_pred_med
 
     # Just for the sake of plottin.
     @rtransform! df_some begin
@@ -212,6 +220,7 @@ function ppc(df_some, chn_pred, metric)
         fpath = plotsdir(
             "analyse_finals",
             "checkmodelfit",
+            dirname_out,
             savename("Residuals", config, "pdf"),
         )
         safesave(fpath, fig)
@@ -231,6 +240,7 @@ function ppc(df_some, chn_pred, metric)
             fpath = plotsdir(
                 "analyse_finals",
                 "checkmodelfit",
+                dirname_out,
                 savename("Residuals", config, "pdf"),
             )
             safesave(fpath, fig)
@@ -262,6 +272,7 @@ function ppc(df_some, chn_pred, metric)
         fpath = plotsdir(
             "analyse_finals",
             "checkmodelfit",
+            dirname_out,
             savename("ResidualsPerAlgorithm", config, "pdf"),
         )
         safesave(fpath, fig)
@@ -298,6 +309,7 @@ function ppc(df_some, chn_pred, metric)
             fpath = plotsdir(
                 "analyse_finals",
                 "checkmodelfit",
+                dirname_out,
                 savename("PITGlobal", config, "pdf"),
             )
             safesave(fpath, fig)
@@ -345,6 +357,7 @@ function ppc(df_some, chn_pred, metric)
             fpath = plotsdir(
                 "analyse_finals",
                 "checkmodelfit",
+                dirname_out,
                 savename("PITPerAlgorithm", config, "pdf"),
             )
             safesave(fpath, fig)
