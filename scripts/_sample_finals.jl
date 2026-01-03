@@ -17,6 +17,7 @@ end
     n_dgp,
     idx_algvar,
     idx_dgp,
+    family, # not used by genmodel
     DX_std,
     K_std,
     rcm_std,
@@ -191,7 +192,7 @@ prior_nrules = (;
     σ_α=1.5,
     # Prior for algorithm dispersion is LogNormal(μ, σ).
     μ_r=2.0,
-    σ_r=1.0,
+    σ_r=0.5,
 )
 
 prior_nrules2 = (;
@@ -200,7 +201,7 @@ prior_nrules2 = (;
     σ_α=3.0,
     # Prior for algorithm dispersion is LogNormal(μ, σ).
     μ_r=2.0,
-    σ_r=2.0,
+    σ_r=1.0,
 )
 
 @model function nrules_model(
@@ -208,6 +209,7 @@ prior_nrules2 = (;
     n_dgp,
     idx_algvar,
     idx_dgp,
+    family,
     DX_std,
     K_std,
     rcm_std,
@@ -267,6 +269,9 @@ prior_nrules2 = (;
     μ_safe = max.(μ, 1e-10)
 
     # Algorithm-specific shape.
+    #
+    # This only contributes to likelihood if family[i] == "XCSF"; the overhead
+    # from sampling this for the other algorithms as well is negligible.
     r ~ filldist(LogNormal(prior.μ_r, prior.σ_r), n_alg)
 
     # Mean of NegativeBinomial is r(1-p)/p.
@@ -278,10 +283,21 @@ prior_nrules2 = (;
     # ⇒ μp + pr = r
     # ⇒ p (μ + r) = r
     # ⇒ p = r / (μ + r)
-    p = r[idx_algvar] ./ (r[idx_algvar] .+ μ_safe)
-    y ~ product_distribution(NegativeBinomial.(r[idx_algvar], p))
+    # p = r[idx_algvar] ./ (r[idx_algvar] .+ μ_safe)
+    # y ~ product_distribution(NegativeBinomial.(r[idx_algvar], p))
+    # Might opt dists's type (is abstract Vector{Distribution}), but probably
+    # premature.
+    dists = [
+        if family[i] == "XCSF"
+            p_i = r[idx_algvar[i]] / (r[idx_algvar[i]] + μ_safe[i])
+            NegativeBinomial(r[idx_algvar[i]], p_i)
+        else
+            Poisson(μ_safe[i])
+        end for i in eachindex(idx_algvar)
+    ]
+    y ~ arraydist(dists)
 
-    return (; μ, r, p, α, u)
+    return (; μ_safe, r, α, u)
 end
 
 function _sample_nrules(

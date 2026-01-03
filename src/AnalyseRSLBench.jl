@@ -523,6 +523,7 @@ function sample_model(
             n_dgps,
             df.var"params.idx_algvar",
             df.var"params.idx_dgp",
+            df.var"params.algorithm",
             df.var"params.dgp.DX_std",
             df.var"params.dgp.K_std",
             df.var"params.dgp.rcm_std",
