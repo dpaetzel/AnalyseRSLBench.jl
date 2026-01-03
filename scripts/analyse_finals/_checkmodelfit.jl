@@ -74,7 +74,7 @@ end
 
 `metric` is a label used in the file names.
 """
-function _diagnostics(df, chn, metric; dirname_out)
+function _diagnostics(df, chn, metric; dirname_out, dotraceplot=false)
     _rhat = string(summarystats(summarystats(chn)[:, :rhat]))
     @info "rhat statistics for $metric\n" * _rhat
     ess_bulk = string(summarystats(summarystats(chn)[:, :ess_bulk]))
@@ -90,18 +90,20 @@ function _diagnostics(df, chn, metric; dirname_out)
     safesave(fpath, join([_rhat, ess_bulk, ess_tail], "\n\n"))
     println("Wrote rhat/ESS diagnostics to $fpath .")
 
-    params = MCMCChains.names(chn, :parameters)
-    fig = _mytraceplot(chn, _sample_by_prefix(params, 3))
-    display(fig)
-    fpath = plotsdir(
-        "analyse_finals",
-        "checkmodelfit",
-        dirname_out,
-        savename("traceplot", (; metric), "pdf"),
-    )
-    safesave(fpath, fig)
-    @info "Wrote traceplots to $fpath ."
-    println()
+    if dotraceplot
+        params = MCMCChains.names(chn, :parameters)
+        fig = _mytraceplot(chn, _sample_by_prefix(params, 3))
+        display(fig)
+        fpath = plotsdir(
+            "analyse_finals",
+            "checkmodelfit",
+            dirname_out,
+            savename("traceplot", (; metric), "pdf"),
+        )
+        safesave(fpath, fig)
+        @info "Wrote traceplots to $fpath ."
+        println()
+    end
 
     return nothing
 end
