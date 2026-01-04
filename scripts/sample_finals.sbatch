@@ -32,8 +32,6 @@ fi
 
 
 opts=()
-[[ -n ${RANDEFFS:-} ]] && opts+=(--randeffs="$RANDEFFS")
-[[ -n ${LOGNORMALMEAN:-} ]] && opts+=(--lognormalmean="$LOGNORMALMEAN")
 [[ ${ALTPRIOR:-0} == 1 ]] && opts+=(--altprior)
 
 

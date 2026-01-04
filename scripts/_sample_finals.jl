@@ -192,18 +192,16 @@ prior_nrules = (;
     # Prior for intercept is Normal(μ_α, σ_α).
     μ_α=3.0,
     σ_α=1.5,
-    # Prior for algorithm dispersion is LogNormal(μ, σ).
-    μ_r=1.9,
-    σ_r=0.7,
+    # Prior for algorithm std is truncated(Normal(0, σ_σ); lower=0)
+    σ_σ=0.5,
 )
 
 prior_nrules2 = (;
     # Prior for intercept is Normal(μ_α, σ_α).
     μ_α=3.0,
     σ_α=3.0,
-    # Prior for algorithm dispersion is LogNormal(μ, σ).
-    μ_r=1.9,
-    σ_r=1.4,
+    # Prior for algorithm std is truncated(Normal(0, σ_σ); lower=0)
+    σ_σ=1.0,
 )
 
 @model function nrules_model(
@@ -211,8 +209,8 @@ prior_nrules2 = (;
     n_dgp,
     idx_algvar,
     idx_dgp,
-    family::Vector{String},
-    rulesetsizelimit::Vector{Int},
+    family::Vector{String}, # not used currently
+    rulesetsizelimit::Vector{Int}, # not used currently
     DX_std,
     K_std,
     rcm_std,
@@ -268,46 +266,24 @@ prior_nrules2 = (;
         α[idx_algvar] .+ β_DX[idx_algvar] .* DX_std .+
         β_K[idx_algvar] .* K_std .+ β_K2[idx_algvar] .* K_sq_orth_std +
         β_rcm[idx_algvar] .* rcm_std .+ u[idx_dgp]
-    μ = exp.(log_μ)
-    μ_safe = max.(μ, 1e-10)
+    # μ = exp.(log_μ)
+    # μ_safe = max.(μ, 1e-10)
 
     # Algorithm-specific shape.
     #
     # This only contributes to likelihood if family[i] == "XCSF"; the overhead
     # from sampling this for the other algorithms as well is negligible.
-    r ~ filldist(LogNormal(prior.μ_r, prior.σ_r), n_alg)
+    # r ~ filldist(LogNormal(prior.μ_r, prior.σ_r), n_alg)
+    σ_raw ~ filldist(truncated(Normal(0, prior.σ_σ); lower=0), n_alg)
+    # Add offset so that σ=0 DTs are OK.
+    #
+    # Use addition instead of max to not introduce a gradient wall that is hit
+    # repeatedly.
+    σ = σ_raw .+ 0.001
 
-    # Might optimize dists's type (is abstract Vector{Distribution}), but
-    # probably premature.
-    dists = [
-        if family[i] == "XCSF"
-            let ϕ = r[idx_algvar[i]],
-                n = rulesetsizelimit[i] + 1,
-                # p = μ_safe[i] / n,
-                p = clamp(μ_safe[i] / n, 1e-6, 1 - 1e-6),
-                # This is another solution that works with ReverseDiff(true) but
-                # this would mean that XCSF's intercept parameters are not
-                # comparable to DT/MGA. Would instead need to compute expected
-                # counts from posterior samples at all-predictors-zero reference
-                # DGP and transform XCSF values back to the same scale as DT and
-                # MGA. I rather use ForwardDiff and have longer sampling times.
-                # p = μ_safe[i] / (μ_safe[i] + n),
-                α = p * ϕ,
-                β = (1 - p) * ϕ
+    y ~ product_distribution(LogNormal.(log_μ, σ[idx_algvar]))
 
-                @assert α > 0
-                @assert β > 0
-                @assert ϕ > 0
-
-                BetaBinomial(n, α, β)
-            end
-        else
-            Poisson(μ_safe[i])
-        end for i in eachindex(idx_algvar)
-    ]
-    y ~ arraydist(dists)
-
-    return (; μ_safe, r, α, u)
+    return (; log_μ, σ)
 end
 
 function _sample_nrules(
@@ -315,7 +291,6 @@ function _sample_nrules(
     nsample,
     nchains;
     randeffs=:none,
-    lognormalmean=2.0,
     altprior=false,
 )
     # Obtained by a single call of
@@ -328,7 +303,6 @@ function _sample_nrules(
     metric = "metrics.nrules_incldefault"
 
     prior = altprior ? prior_nrules2 : prior_nrules
-    @reset prior.μ_r = lognormalmean
 
     return sample_model(
         "nrules",

@@ -60,60 +60,13 @@ if test $metric = "all"
 end
 
 for metric in $metrics_to_run
-    if test $metric = "mae"
-        set -l randeffss none
-        for randeffs in $randeffss
-            set jobid (sbatch \
-                --nodelist=(string join "," $nodes) \
-                --nodes=1 \
-                --dependency=afterok:$deps \
-                --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs,ALTPRIOR=$altprior \
-                scripts/sample_finals.sbatch)
-            echo "Started $metric $randeffs JOBID=$jobid."
-            echo "$metric,gamma,$randeffs,$jobid" >> $logfile
-            sleep 1
-        end
-    else if test $metric = "nrules"
-        set -l randeffss none
-        set -l lognormalmeans 1.9 3.0
-        for randeffs in $randeffss
-            for lognormalmean in $lognormalmeans
-                set jobid (sbatch \
-                    --nodelist=(string join "," $nodes) \
-                    --nodes=1 \
-                    --dependency=afterok:$deps \
-                    --export=ALL,METRIC=$metric,NSAMPLE=2000,LOGNORMALMEAN=$lognormalmean,RANDEFFS=$randeffs,ALTPRIOR=$altprior \
-                    scripts/sample_finals.sbatch)
-                echo "Started $metric $randeffs $lognormalmean JOBID=$jobid."
-                echo "$metric,$randeffs,$lognormalmean,$jobid" >> $logfile
-                sleep 1
-            end
-        end
-    else if test $metric = "d0"
-        set -l randeffss none
-        for randeffs in $randeffss
-            set jobid (sbatch \
-                --nodelist=(string join "," $nodes) \
-                --nodes=1 \
-                --dependency=afterok:$deps \
-                --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs,ALTPRIOR=$altprior \
-                scripts/sample_finals.sbatch)
-            echo "Started $metric $randeffs JOBID=$jobid."
-            echo "$metric,$randeffs,$jobid" >> $logfile
-            sleep 1
-        end
-    else
-        set -l randeffss none
-        for randeffs in $randeffss
-            set jobid (sbatch \
-                --nodelist=(string join "," $nodes) \
-                --nodes=1 \
-                --dependency=afterok:$deps \
-                --export=ALL,METRIC=$metric,NSAMPLE=2000,RANDEFFS=$randeffs,ALTPRIOR=$altprior \
-                scripts/sample_finals.sbatch)
-            echo "Started $metric $randeffs JOBID=$jobid."
-            echo "$metric,$randeffs,$jobid" >> $logfile
-            sleep 1
-        end
-    end
+    set jobid (sbatch \
+        --nodelist=(string join "," $nodes) \
+        --nodes=1 \
+        --dependency=afterok:$deps \
+        --export=ALL,METRIC=$metric,NSAMPLE=2000,ALTPRIOR=$altprior \
+        scripts/sample_finals.sbatch)
+    echo "Started metric=$metric ALTPRIOR=$altprior JOBID: $jobid."
+    echo "$metric,$randeffs,$altprior,$jobid" >> $logfile
+    sleep 1
 end

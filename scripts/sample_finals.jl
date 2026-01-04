@@ -27,7 +27,6 @@ end
     nsample::Int=2000,
     nchains::Int=4,
     randeffs::String="none",
-    lognormalmean::Float64=2.0,
     altprior::Bool=false,
 )
     _sample_nrules(
@@ -35,7 +34,6 @@ end
         nsample,
         nchains;
         randeffs=Symbol(randeffs),
-        lognormalmean,
         altprior,
     )
 
