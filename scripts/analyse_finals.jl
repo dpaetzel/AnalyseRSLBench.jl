@@ -19,6 +19,7 @@ using AnalyseRSLBench
 
 include("_sample_finals.jl")
 include("_config.jl")
+include("_parse_chain_fname.jl")
 include("_checkmodelfit.jl")
 
 groupby_grid =

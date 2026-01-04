@@ -1,4 +1,4 @@
-function checkmodelfit(metric::String; df=loadfinals(), config=config)
+function checkmodelfit(fpath; df=loadfinals())
     # Obtained by a single call of
     # ```
     # while (seed = rand(Int)) < 0; end; println(seed)
@@ -6,11 +6,23 @@ function checkmodelfit(metric::String; df=loadfinals(), config=config)
     # on 2025-12-23 15:42.
     rng = Random.Xoshiro(2113827501564185384)
 
-    cfg = config(metric)
-    fname = cfg.fname_chain
+    fname = basename(fpath)
     dirname_out = splitext(fname)[1]
 
-    fpath = "data/20-algorithms/sample_finals/" * fname
+    cfg = _parse_chain_fname(fname)
+    metric = cfg.metric
+
+    kwargs = cfg
+    kwargs = @delete kwargs.gitcommit
+    kwargs = @delete kwargs.dirty
+    kwargs = @delete kwargs.nchains
+    kwargs = @delete kwargs.nsample
+    kwargs = @delete kwargs.seed
+    kwargs = @delete kwargs.seedtrain
+    kwargs = @delete kwargs.metric
+    kwargs = @delete kwargs.ensureminimum
+    kwargs = @delete kwargs.altprior
+
     @info "Loading chain from path $fpath …"
     chn = load_object(fpath)
     @info "Loaded chain."
@@ -36,19 +48,20 @@ function checkmodelfit(metric::String; df=loadfinals(), config=config)
 
     # For each row in the original data, get a distribution over `y`
     # according to the model.
-    @info "Sampling from posterior predictive distribution …"
+    @info "Sampling from posterior predictive distribution of $metric …" kwargs
     chn_pred = predict(
         rng,
-        cfg.modelfun(
+        _config(metric).modelfun(
             n_algvars,
             n_dgps,
             df_some.var"params.idx_algvar",
             df_some.var"params.idx_dgp",
+            df_some.var"params.algorithm",
             df_some.var"params.dgp.DX_std",
             df_some.var"params.dgp.K_std",
             df_some.var"params.dgp.rcm_std",
             df_some.var"params.dgp.K_sq_orth_std";
-            cfg.kwargs...,
+            kwargs...,
         ),
         chn,
     )
@@ -59,14 +72,6 @@ function checkmodelfit(metric::String; df=loadfinals(), config=config)
     return nothing
 end
 
-function checkmodelfit(df=loadfinals(); config=config)
-    set_mytheme!()
-
-    for metric in ["mae", "d0", "nrules"]
-        checkmodelfit(metric; df, config)
-    end
-end
-
 """
 `df` is the run data that the statistical model was conditioned on.
 
@@ -75,6 +80,8 @@ end
 `metric` is a label used in the file names.
 """
 function _diagnostics(df, chn, metric; dirname_out, dotraceplot=false)
+    set_mytheme!()
+
     _rhat = string(summarystats(summarystats(chn)[:, :rhat]))
     @info "rhat statistics for $metric\n" * _rhat
     ess_bulk = string(summarystats(summarystats(chn)[:, :ess_bulk]))
@@ -157,7 +164,9 @@ end
 Posterior predictive checks.
 """
 function ppc(df_some, chn_pred, metric; dirname_out)
-    longmetric = config(metric).longname
+    set_mytheme!()
+
+    longmetric = _config(metric).longname
 
     # Shape: (nsample*nchains) × nrow(df_some).
     y_pred = Array(chn_pred[:, ["y[$i]" for i in 1:nrow(df_some)], :])

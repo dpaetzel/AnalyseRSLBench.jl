@@ -6,6 +6,7 @@ module AnalyseRSLBench
 
 using Reexport
 
+@reexport using Accessors
 @reexport using CairoMakie
 @reexport using DataFrames
 @reexport using DataFramesMeta
