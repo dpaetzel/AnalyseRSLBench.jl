@@ -463,6 +463,13 @@ function prefixdict(dict, prefix)
     return Dict("$prefix$k" => v for (k, v) in pairs(dict))
 end
 
+"""
+`AutoReverseDiff(true)` is the fastest. However, the pre-recorded tape does not
+work for the nrules model due to the clamping, so I expose it as a parameter.
+adtype=AutoReverseDiff(true),
+adtype=AutoReverseDiff(false),
+adtype=AutoForwardDiff(),
+"""
 function sample_model(
     label,
     modelfun,
@@ -473,6 +480,7 @@ function sample_model(
     nchains;
     altprior=false,
     ensureminimum=0.0,
+    adtype=AutoReverseDiff(true),
     kwargs...,
 )
     # Note down config at the start in case Git HEAD moves while this is
@@ -523,7 +531,12 @@ function sample_model(
             n_dgps,
             df.var"params.idx_algvar",
             df.var"params.idx_dgp",
-            df.var"params.algorithm",
+            disallowmissing(df.var"params.algorithm"),
+            # `missing`s are non-XCSF rows, and non-XCSF model parameters do not
+            # use rulesetsizelimit, so I can use whatever value. `missing`
+            # itself might still hurt the AD stuff (it may be accessed during
+            # tape compilation maybe)?
+            coalesce.(df.var"params.alg.fixed.pop_size", 999),
             df.var"params.dgp.DX_std",
             df.var"params.dgp.K_std",
             df.var"params.dgp.rcm_std",
@@ -548,7 +561,14 @@ function sample_model(
             # certain that the sequence of operations performed in your code
             # does not change between different executions of your model.” I AM
             # absolutely certain, look at my model.
-            adtype=AutoReverseDiff(true),
+            #
+            # `AutoReverseDiff(true)` is the fastest. However, the pre-recorded
+            # tape does not work for the nrules model due to the clamping, so I
+            # expose it as a parameter.
+            # adtype=AutoReverseDiff(true),
+            # adtype=AutoReverseDiff(false),
+            # adtype=AutoForwardDiff(),
+            adtype,
         ),
         MCMCThreads(),
         nsample,

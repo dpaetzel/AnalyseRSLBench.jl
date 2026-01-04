@@ -75,7 +75,7 @@ for metric in $metrics_to_run
         end
     else if test $metric = "nrules"
         set -l randeffss none
-        set -l lognormalmeans 2.0 3.0
+        set -l lognormalmeans 1.9 3.0
         for randeffs in $randeffss
             for lognormalmean in $lognormalmeans
                 set jobid (sbatch \

@@ -71,6 +71,12 @@ function allanalyses(; reload=false)
     return nothing
 end
 
+function _implied_phi(n, μ, cv)
+    cv² = cv^2
+    a = 1 - μ / n
+    return (a * n - cv² * μ) / (cv² * μ - a)
+end
+
 """
 This was used to get roughly correct ranges for weakly informative priors.
 
@@ -171,13 +177,18 @@ function _overview(df, metric)
         display(summarystats(incellcv.CV))
 
         let df = @chain df begin
-                @by Cols(groupby_algvar, groupby_dgp) @astable begin
+                @by Cols(groupby_algvar, groupby_dgp, "params.alg.fixed.pop_size") @astable begin
                     # Means are required for NegBin model.
                     $"mean" = mean($metric)
                     $"CV" = std($metric) / mean($metric)
                     # For NegBin model.
                     $"implied_r" = 1 / (($"CV")^2 - 1 / $"mean")
                 end
+                @rtransform $"implied_phi" = _implied_phi(
+                    $"params.alg.fixed.pop_size",
+                    $"mean",
+                    $"CV",
+                )
             end
             println(
                 "Summary stats of CV per algvar (mean over algvar×DGP summaries)",
@@ -189,6 +200,8 @@ function _overview(df, metric)
                 $"mean.mean" = mean($"mean")
                 $"implied_r.median" = median($"implied_r")
                 $"implied_r.mean" = mean($"implied_r")
+                $"implied_phi.median" = median($"implied_phi")
+                $"implied_phi.mean" = mean($"implied_phi")
             end))
         end
     end

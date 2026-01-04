@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 using Accessors
 using Arrow
+using ForwardDiff
 using JLD2
 using Random
 using Turing
@@ -17,7 +18,8 @@ end
     n_dgp,
     idx_algvar,
     idx_dgp,
-    family, # not used by genmodel
+    family::Vector{String}, # not used by genmodel
+    rulesetsizelimit::Vector{Int}, # not used by genmodel
     DX_std,
     K_std,
     rcm_std,
@@ -191,8 +193,8 @@ prior_nrules = (;
     μ_α=3.0,
     σ_α=1.5,
     # Prior for algorithm dispersion is LogNormal(μ, σ).
-    μ_r=2.0,
-    σ_r=0.5,
+    μ_r=1.9,
+    σ_r=0.7,
 )
 
 prior_nrules2 = (;
@@ -200,8 +202,8 @@ prior_nrules2 = (;
     μ_α=3.0,
     σ_α=3.0,
     # Prior for algorithm dispersion is LogNormal(μ, σ).
-    μ_r=2.0,
-    σ_r=1.0,
+    μ_r=1.9,
+    σ_r=1.4,
 )
 
 @model function nrules_model(
@@ -209,7 +211,8 @@ prior_nrules2 = (;
     n_dgp,
     idx_algvar,
     idx_dgp,
-    family,
+    family::Vector{String},
+    rulesetsizelimit::Vector{Int},
     DX_std,
     K_std,
     rcm_std,
@@ -274,23 +277,30 @@ prior_nrules2 = (;
     # from sampling this for the other algorithms as well is negligible.
     r ~ filldist(LogNormal(prior.μ_r, prior.σ_r), n_alg)
 
-    # Mean of NegativeBinomial is r(1-p)/p.
-    # @assert mean(NegativeBinomial(3, 0.3)) == 3 * (1 - 0.3) / 0.3
-    # Ergo to get mean μ given fixed r:
-    # μ = r(1-p)/p
-    # ⇒ μp = r(1-p)
-    # ⇒ μp = r - pr
-    # ⇒ μp + pr = r
-    # ⇒ p (μ + r) = r
-    # ⇒ p = r / (μ + r)
-    # p = r[idx_algvar] ./ (r[idx_algvar] .+ μ_safe)
-    # y ~ product_distribution(NegativeBinomial.(r[idx_algvar], p))
-    # Might opt dists's type (is abstract Vector{Distribution}), but probably
-    # premature.
+    # Might optimize dists's type (is abstract Vector{Distribution}), but
+    # probably premature.
     dists = [
         if family[i] == "XCSF"
-            p_i = r[idx_algvar[i]] / (r[idx_algvar[i]] + μ_safe[i])
-            NegativeBinomial(r[idx_algvar[i]], p_i)
+            let ϕ = r[idx_algvar[i]],
+                n = rulesetsizelimit[i] + 1,
+                # p = μ_safe[i] / n,
+                p = clamp(μ_safe[i] / n, 1e-6, 1 - 1e-6),
+                # This is another solution that works with ReverseDiff(true) but
+                # this would mean that XCSF's intercept parameters are not
+                # comparable to DT/MGA. Would instead need to compute expected
+                # counts from posterior samples at all-predictors-zero reference
+                # DGP and transform XCSF values back to the same scale as DT and
+                # MGA. I rather use ForwardDiff and have longer sampling times.
+                # p = μ_safe[i] / (μ_safe[i] + n),
+                α = p * ϕ,
+                β = (1 - p) * ϕ
+
+                @assert α > 0
+                @assert β > 0
+                @assert ϕ > 0
+
+                BetaBinomial(n, α, β)
+            end
         else
             Poisson(μ_safe[i])
         end for i in eachindex(idx_algvar)
@@ -328,6 +338,14 @@ function _sample_nrules(
         seedtrain,
         nsample,
         nchains;
+        # `AutoReverseDiff(true)` is the fastest. However, the pre-recorded tape
+        # does not work for the nrules model due to the clamping.
+        # “ReverseDiff with compiled tape traces the computation graph once at
+        # compilation, then replays it. When values hit clamp boundaries during
+        # sampling (but weren't at boundaries during compilation), the tape
+        # becomes inconsistent—it recorded operations assuming certain
+        # intermediate values that no longer hold.”
+        adtype=AutoForwardDiff(),
         randeffs,
         prior,
         altprior,
