@@ -79,6 +79,42 @@ function _implied_phi(n, μ, cv)
 end
 
 """
+A couple of helpers I used while constructing the models.
+"""
+function modelling(; reload=false)
+    df = loadfinals(; reload)
+
+    @info "Does XCSF hit its pop_size limit often enough to warrant explicit modelling?"
+    (@chain df begin
+        @rtransform begin
+            :atcap =
+                $"params.alg.fixed.pop_size" + 1 ==
+                $"metrics.nrules_incldefault"
+            :top20perc =
+                $"metrics.nrules_incldefault" >
+                $"params.alg.fixed.pop_size" * 0.8
+        end
+        @by ["params.variant"] begin
+            :μatcap = mean(:atcap)
+            :μtop20perc = mean(:top20perc)
+        end
+    end) |> display
+
+    @info "How deterministic is CART? Look at per-DGP×variant SD:"
+    (@chain df begin
+        @rsubset $"params.algorithm" == "DT"
+        @by Cols(groupby_dgp, groupby_algvar) begin
+            :sd = std($"metrics.nrules_incldefault")
+        end
+        getproperty(:sd)
+    end) |>
+    summarystats |>
+    display
+
+    return nothing
+end
+
+"""
 This was used to get roughly correct ranges for weakly informative priors.
 
 Also to understand the impact of not modelling the 160 random effects.
@@ -184,12 +220,17 @@ function _overview(df, metric)
                     $"CV" = std($metric) / mean($metric)
                     # For NegBin model.
                     $"implied_r" = 1 / (($"CV")^2 - 1 / $"mean")
+                    # For LogNormal model.
+                    $"implied_σ" = std(log.($metric))
                 end
-                @rtransform $"implied_phi" = _implied_phi(
-                    $"params.alg.fixed.pop_size",
-                    $"mean",
-                    $"CV",
-                )
+                @rtransform begin
+                    # For BetaBin model
+                    $"implied_phi" = _implied_phi(
+                        $"params.alg.fixed.pop_size",
+                        $"mean",
+                        $"CV",
+                    )
+                end
             end
             println(
                 "Summary stats of CV per algvar (mean over algvar×DGP summaries)",
@@ -199,10 +240,12 @@ function _overview(df, metric)
                 $"CV.mean" = mean($"CV")
                 $"mean.median" = median($"mean")
                 $"mean.mean" = mean($"mean")
-                $"implied_r.median" = median($"implied_r")
-                $"implied_r.mean" = mean($"implied_r")
-                $"implied_phi.median" = median($"implied_phi")
-                $"implied_phi.mean" = mean($"implied_phi")
+                # $"implied_r.median" = median($"implied_r")
+                # $"implied_r.mean" = mean($"implied_r")
+                # $"implied_phi.median" = median($"implied_phi")
+                # $"implied_phi.mean" = mean($"implied_phi")
+                $"implied_σ.median" = median($"implied_σ")
+                $"implied_σ.mean" = mean($"implied_σ")
             end))
         end
     end

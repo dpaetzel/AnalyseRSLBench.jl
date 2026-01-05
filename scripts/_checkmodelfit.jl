@@ -22,6 +22,9 @@ function checkmodelfit(fpath; df=loadfinals())
     kwargs = @delete kwargs.metric
     kwargs = @delete kwargs.ensureminimum
     kwargs = @delete kwargs.altprior
+    if hasproperty(kwargs, :randeffs)
+        kwargs = @delete kwargs.randeffs
+    end
 
     @info "Loading chain from path $fpath …"
     chn = load_object(fpath)
@@ -56,7 +59,8 @@ function checkmodelfit(fpath; df=loadfinals())
             n_dgps,
             df_some.var"params.idx_algvar",
             df_some.var"params.idx_dgp",
-            df_some.var"params.algorithm",
+            disallowmissing(df_some.var"params.algorithm"),
+            coalesce.(df_some.var"params.alg.fixed.pop_size", 999),
             df_some.var"params.dgp.DX_std",
             df_some.var"params.dgp.K_std",
             df_some.var"params.dgp.rcm_std",
@@ -351,6 +355,14 @@ function ppc(df_some, chn_pred, metric; dirname_out)
                 mean(sdf[i, :y_pred] .≤ sdf[i, longmetric]) for
                 i in 1:nrow(sdf)
             ]
+            # For discrete distributions, might want to use:
+            # pit_values = [
+            #     let F_below = mean(sdf[i, :y_pred] .< sdf[i, longmetric]),
+            #         F_at = mean(sdf[i, :y_pred] .≤ sdf[i, longmetric])
+
+            #         F_below + rand() * (F_at - F_below)
+            #     end for i in 1:nrow(sdf)
+            # ]
             nbins = 10
             hist!(ax, pit_values; bins=nbins)
             hlines!(
