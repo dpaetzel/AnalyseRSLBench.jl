@@ -3,7 +3,7 @@ Ugly, but works: If you pass a `Symbol` (`:nrules`, `:d0`, or `:mae`), the
 default sample file is used, as configured in `_config`.
 """
 function checkmodelfit(metric::Symbol; df=loadfinals(), reload=false)
-    checkmodelfit(_config(String(metric)).fpath; df, reload)
+    return checkmodelfit(_config(String(metric)).fpath; df, reload)
 end
 
 function checkmodelfit(fpath; df=loadfinals(), reload=false)
@@ -323,9 +323,10 @@ function ppc(df_some, chn_pred, metric; dirname_out)
         end
         layers1 =
             AOG.data(df) * (
-                AOG.mapping(AOGalgvar, :median) * AOG.visual(Scatter) +
+                AOG.mapping(AOGalgvar, :median) *
+                AOG.visual(Scatter; color=:black) +
                 AOG.mapping(AOGalgvar, :q25, :q75) *
-                AOG.visual(Rangebars; whiskerwidth=10)
+                AOG.visual(Rangebars; whiskerwidth=10, color=:black)
             )
         layers2 =
             AOG.data(@orderby df_some $"params.algorithm") *
@@ -578,7 +579,7 @@ function analyse_pred_dist_loc(df, metric, ret; dirname_out)
     #
     # For each data point in y, a 8000-sample from the distribution over
     # locations, transformed to the original scale.
-    @info "Getting location distribution sample for each observation, may "*
+    @info "Getting location distribution sample for each observation, may " *
           "take some time and RAM …"
     sample_loc =
         let t = _config(metric).transform_location,
