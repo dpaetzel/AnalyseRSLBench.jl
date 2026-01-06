@@ -458,7 +458,12 @@ function loadfinals(; reload=false)
     @assert abs(cor(df."params.dgp.K_std", df."params.dgp.K_sq_orth_std")) <
             1e-10
 
-    @warn raw"Rename XCSF variants to $\Kmax=…$"
+    @rtransform! df $"params.variant" = replace(
+        $"params.variant",
+        r"^N(...)$" => s"$K_{\\max}=\1$",
+        r"^.e$" => (x -> "$(uppercase(x))"),
+        r"^fs-(..)-(..)-(..)$" => s"\1-\2-\3",
+    )
 
     return df
 end

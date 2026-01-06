@@ -45,7 +45,11 @@ groupby_run = [
     "params.run.seedtrain"
 ]
 
-AOGalgvar = ("params.algorithm", "params.variant") => ((a, v) -> "$a $v")
+AOGalgvar =
+    ("params.algorithm", "params.variant") =>
+    # Hack: Add a math open/close at the end to interpret the rest as
+    # not-math-unless explicitly within $$.
+        ((a, v) -> LaTeXString("$a $v\$\$"))
 
 function allanalyses(; reload=false)
     set_mytheme!()
