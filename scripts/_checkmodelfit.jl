@@ -320,8 +320,7 @@ function ppc(df_some, chn_pred, metric; dirname_out)
                 Beeswarm;
                 markersize=5,
                 # algorithm=PseudorandomJitter(; gap=0.2),
-                algorithm=UniformJitter(; gap=0.2),
-                width=0.5,
+                algorithm=UniformJitter(; gap=0.5, width=0.3),
                 alpha=0.5,
             )
         fig = AOG.draw(
@@ -497,7 +496,8 @@ function residualplots(
             AOG.visual(
                 Beeswarm;
                 markersize=5,
-                algorithm=PseudorandomJitter(; gap=0.2),
+                # algorithm=PseudorandomJitter(; gap=0.2),
+                algorithm=UniformJitter(; gap=0.5),
                 alpha=0.5,
             )
         if !isnothing(colorby)
