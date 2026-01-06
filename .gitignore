@@ -5,3 +5,4 @@ data/
 
 *.pb.gz
 scripts/snippets/
+*.csv
