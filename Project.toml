@@ -29,6 +29,7 @@ Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Reexport = "189a3867-3050-52da-a836-e630ba90ab69"
 ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
 StatsBase = "2913bbd2-ae8a-5f71-8c99-4fb6c76f3a91"
+SwarmMakie = "0b1c068e-6a84-4e66-8136-5c95cafa83ed"
 Turing = "fce5fe82-541a-59a6-adf8-730c64b5f9a0"
 
 [compat]
@@ -57,4 +58,5 @@ Random = "1.11.0"
 Reexport = "1.2.2"
 ReverseDiff = "1.16.1"
 StatsBase = "0.34.9"
+SwarmMakie = "0.2.0"
 Turing = "0.42.0"

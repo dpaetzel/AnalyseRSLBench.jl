@@ -14,6 +14,7 @@ using CairoMakie
 using KittyTerminalImages
 using LaTeXStrings
 using PlotUtils
+using SwarmMakie
 
 using AnalyseRSLBench
 

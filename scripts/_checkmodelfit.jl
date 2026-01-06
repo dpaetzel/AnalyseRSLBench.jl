@@ -210,10 +210,12 @@ function ppc(df_some, chn_pred, metric; dirname_out)
         safesave(fpath, strcoverage)
     end
 
-    # Use medians of the output distributions as predictors for the next checks.
+    # Use medians or means of the output distributions as predictors for the
+    # next checks.
     y_pred_med = median.(eachcol(y_pred))
+    y_pred_mean = mean.(eachcol(y_pred))
     # Compute residuals.
-    @transform! df_some $"$longmetric.res" = $longmetric .- y_pred_med
+    @transform! df_some $"$longmetric.res" = $longmetric .- y_pred_mean
 
     # Just for the sake of plottin.
     @rtransform! df_some begin
@@ -269,31 +271,57 @@ function ppc(df_some, chn_pred, metric; dirname_out)
     # Residuals by algorithm: Box plots of residuals grouped by algorithm. If
     # one algorithm has systematically biased predictions, the model is missing
     # something algorithm-specific.
-    layers =
-        AOG.data(@orderby df_some $"params.algorithm") *
-        AOG.mapping(AOGalgvar, "$longmetric.res") *
-        AOG.visual(BoxPlot)
-    fig = AOG.draw(
-        layers;
-        axis=(;
-            xticklabelrotation=pi / 4,
-            ylabel=L"\textbf{Residual} ($%$(pretty_nolatex(longmetric))$)",
-            xlabel="Algorithm variant",
-        ),
-    )
-    display(fig)
-    let config = Dict(pairs((; metric)))
-        tag!(config)
-        fpath = plotsdir(
-            "analyse_finals",
-            "checkmodelfit",
-            dirname_out,
-            savename("ResidualsPerAlgorithm", config, "pdf"),
+    let df = @chain df_some begin
+            @orderby $"params.algorithm"
+            @by Cols(groupby_algvar) begin
+                # :mean = mean($"$longmetric.res")
+                :median = median($"$longmetric.res")
+                :q025 = quantile($"$longmetric.res", 0.025)
+                :q25 = quantile($"$longmetric.res", 0.25)
+                :q75 = quantile($"$longmetric.res", 0.75)
+                :q975 = quantile($"$longmetric.res", 0.975)
+            end
+        end
+        layers1 =
+            AOG.data(df) * (
+                AOG.mapping(AOGalgvar, :median) * AOG.visual(Scatter) +
+                AOG.mapping(AOGalgvar, :q25, :q75) *
+                AOG.visual(Rangebars; whiskerwidth=10)
+            )
+        layers2 =
+            AOG.data(@orderby df_some $"params.algorithm") *
+            AOG.mapping(AOGalgvar, "$longmetric.res") *
+            # AOG.visual(Scatter; markersize=5)
+            AOG.visual(
+                Beeswarm;
+                markersize=5,
+                # algorithm=PseudorandomJitter(; gap=0.2),
+                algorithm=UniformJitter(; gap=0.2),
+                width=0.5,
+                alpha=0.5,
+            )
+        fig = AOG.draw(
+            layers2 + layers1;
+            axis=(;
+                xticklabelrotation=pi / 4,
+                ylabel=L"\textbf{Residual} ($%$(pretty_nolatex(longmetric))$)",
+                xlabel="Algorithm variant",
+            ),
         )
-        safesave(fpath, fig)
-        @info "Wrote per-algorithm residual plot to $fpath ."
+        display(fig)
+        let config = Dict(pairs((; metric)))
+            tag!(config)
+            fpath = plotsdir(
+                "analyse_finals",
+                "checkmodelfit",
+                dirname_out,
+                savename("ResidualsPerAlgorithm", config, "pdf"),
+            )
+            safesave(fpath, fig)
+            @info "Wrote per-algorithm residual plot to $fpath ."
+        end
+        println()
     end
-    println()
 
     # Tail behavior: The Gamma assumption implies a specific skewness. Check
     # whether extreme observations appear more/less often than predicted.
@@ -439,8 +467,15 @@ function residualplots(
         scale = maximum(df_some[:, dgpprop]) - minimum(df_some[:, dgpprop])
         layer1 =
             AOG.data(df_some) *
-            AOG.mapping(dgpprop => (x -> x + randn() * 0.01 * scale), rescol) *
-            AOG.visual(Scatter; markersize=5)
+            # AOG.mapping(dgpprop => (x -> x + randn() * 0.01 * scale), rescol) *
+            # AOG.visual(Scatter; markersize=5)
+            AOG.mapping(dgpprop, rescol) *
+            AOG.visual(
+                Beeswarm;
+                markersize=5,
+                algorithm=PseudorandomJitter(; gap=0.2),
+                alpha=0.5,
+            )
         if !isnothing(colorby)
             layer1 *= AOG.mapping(; color=colorby)
         end

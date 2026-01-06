@@ -217,6 +217,7 @@ prettydict = Dict(
     "nrules" => raw"K^{(\text{obs})}",
     "d0" => raw"d^{(\text{O})}",
     "mae" => raw"\text{MAE}^{(\text{O})}",
+    "nrules+1" => raw"K^{(\text{obs})} + 1",
 )
 pretty_nolatex(var) = prettydict[var]
 pretty(var) = L"%$(prettydict[var])"
@@ -456,6 +457,8 @@ function loadfinals(; reload=false)
 
     @assert abs(cor(df."params.dgp.K_std", df."params.dgp.K_sq_orth_std")) <
             1e-10
+
+    @warn raw"Rename XCSF variants to $\Kmax=…$"
 
     return df
 end
