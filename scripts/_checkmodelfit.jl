@@ -30,6 +30,10 @@ function checkmodelfit(fpath; df=loadfinals(), reload=false)
     chn = load_object(fpath)
     @info "Loaded chain."
 
+    @info "Instantiating model …"
+    modelfun = _config(metric).modelfun
+    model = instantiate_model(modelfun, df; kwargs...)
+
     _diagnostics(df, chn, metric; dirname_out)
 
     # Subsample a couple of rows from `df`, kinda stratified.
@@ -45,9 +49,6 @@ function checkmodelfit(fpath; df=loadfinals(), reload=false)
         # Use this for faster prototyping.
         # combine(_, x -> first(x, 2))
     end
-
-    n_algvars = length(unique(df.var"params.idx_algvar"))
-    n_dgps = length(unique(df.var"params.idx_dgp"))
 
     # For each row in the original data, get a distribution over `y`
     # according to the model.
@@ -69,19 +70,7 @@ function checkmodelfit(fpath; df=loadfinals(), reload=false)
         @info "Sampling from posterior predictive distribution of $metric …" kwargs
         chn_pred = predict(
             rng,
-            _config(metric).modelfun(
-                n_algvars,
-                n_dgps,
-                df_some.var"params.idx_algvar",
-                df_some.var"params.idx_dgp",
-                disallowmissing(df_some.var"params.algorithm"),
-                coalesce.(df_some.var"params.alg.fixed.pop_size", 999),
-                df_some.var"params.dgp.DX_std",
-                df_some.var"params.dgp.K_std",
-                df_some.var"params.dgp.rcm_std",
-                df_some.var"params.dgp.K_sq_orth_std";
-                kwargs...,
-            ),
+            instantiate_model(modelfun, df_some; kwargs...),
             chn,
         )
         @info "Got sample from posterior predictive distribution."
@@ -93,7 +82,40 @@ function checkmodelfit(fpath; df=loadfinals(), reload=false)
         chn_pred
     end
 
+    metric_longname = _config(metric).longname
+    y = df[:, metric_longname]
+    model_cond = condition_model(model, y; cfg.ensureminimum)
+
+    # Size 2000×4.
+    ret = returned(model_cond, chn)
+
+    analyse_pred_dist_loc(df, metric, ret)
+
+    Main.@infiltrate
+    error("Infiltrated")
+
+    # analyse_pred_dist_scale(df, metric, ret)
+
+    Main.@infiltrate
+    error("Infiltrated")
+
     ppc(df_some, chn_pred, metric; dirname_out)
+
+    @warn "Consider sanity check for nonzero slopes"
+    # Sanity check whether slopes are nonzero.
+    # let variant = "N800"
+    let variant = "fs-st-xc-mw"
+        idx_algvar = @chain df begin
+            @rsubset $"params.variant" == variant
+            @select $"params.idx_algvar"
+            unique("params.idx_algvar")
+            only(_).var"params.idx_algvar"
+        end
+        @show mean(chn["β_DX[$idx_algvar]"])
+        @show mean(chn["β_K[$idx_algvar]"])
+        @show mean(chn["β_K2[$idx_algvar]"])
+        @show mean(chn["β_rcm[$idx_algvar]"])
+    end
 
     return nothing
 end
@@ -533,4 +555,97 @@ function residualplots(
     resize_to_layout!(fig)
 
     return fig
+end
+
+function instantiate_model(modelfun, df; kwargs...)
+    # Ugly that I hardcode this, but gotta move fast.
+    n_algvars = 11
+    n_dgps = 160
+
+    return modelfun(
+        n_algvars,
+        n_dgps,
+        df.var"params.idx_algvar",
+        df.var"params.idx_dgp",
+        disallowmissing(df.var"params.algorithm"),
+        coalesce.(df.var"params.alg.fixed.pop_size", 999),
+        df.var"params.dgp.DX_std",
+        df.var"params.dgp.K_std",
+        df.var"params.dgp.rcm_std",
+        df.var"params.dgp.K_sq_orth_std";
+        kwargs...,
+    )
+end
+
+function condition_model(model, y; ensureminimum=zero(y[1]))
+    y = max.(y, ensureminimum)
+    return model | (; y)
+end
+
+"""
+Given a `df = loadfinals()` and a sample of predictive distribution location
+parameters (`ret = returned(model_cond, chn)`), analyse whether the predictive
+distribution locations and the observations of the metric are correlated.
+"""
+function analyse_pred_dist_loc(df, metric, ret)
+    metric_longname = _config(metric).longname
+
+    # Size (nrow(df))×8000.
+    #
+    # For each data point in y, a 8000-sample from the distribution over
+    # locations, transformed to the original scale.
+    sample_loc =
+        let t = _config(metric).transform_location,
+            loc = _config(metric).location
+
+            reduce(hcat, [t.(getproperty(r, loc)) for r in ret])
+        end
+    # Location of each distribution over locations (mean or median depends on
+    # underlying model).
+    #
+    # E.g. for nrules, `exp.(r.log_μ)` gives me the median of the log-normal,
+    # not the mean.  The mean would be exp.(r.log_μ .+ σ[idx_algvar].^2 ./ 2).
+    # For diagnostics, median is arguably better anyway, just make sure to doc.
+    #
+    # Size (nrow(df)).
+    location_loc = dropdims(mean(sample_loc; dims=2); dims=2)
+
+    # Since the vectors are aligned, can simply add them to the DF.
+    @transform! df :location_loc = location_loc
+    # AOG's linear() does not let me change color. Do the linear by hand.
+    dflinear = let (x, y) = (metric_longname, :location_loc)
+        dflinear = @chain df begin
+            @by Cols(groupby_algvar) @astable begin
+                :slope = cov($x, $y) / var($x)
+                :intercept = mean($y) - :slope * mean($x)
+            end
+        end
+    end
+    layers =
+        AOG.mapping(; layout=AOGalgvar) * (
+            AOG.data(df) *
+            # AOG.mapping(:location_loc, metric_longname; layout=AOGalgvar) *
+            AOG.mapping(
+                metric_longname => pretty(metric_longname),
+                :location_loc => "Location of predictive distribution";
+            ) *
+            AOG.visual(Scatter; alpha=0.2) +
+            AOG.data(dflinear) *
+            AOG.mapping(:intercept, :slope) *
+            AOG.visual(ABLines; color=:black)
+        ) +
+        AOG.mapping(0, 1) * AOG.visual(ABLines; color=:red, linestyle=:dash)
+
+    fig = AOG.draw(layers; facet=(; linkxaxes=:none, linkyaxes=:none))
+    display(fig)
+    println()
+    let fpath = plotsdir(
+            "analyse_finals",
+            "checkmodelfit",
+            dirname_out,
+            savename("PredLocation", (; cfg), "pdf"),
+        )
+        safesave(fpath, fig)
+        @info "Wrote to $fpath ."
+    end
 end
