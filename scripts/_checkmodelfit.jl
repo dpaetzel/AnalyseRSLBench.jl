@@ -1,3 +1,11 @@
+"""
+Ugly, but works: If you pass a `Symbol` (`:nrules`, `:d0`, or `:mae`), the
+default sample file is used, as configured in `_config`.
+"""
+function checkmodelfit(metric::Symbol; df=loadfinals(), reload=false)
+    checkmodelfit(_config(String(metric)).fpath; df, reload)
+end
+
 function checkmodelfit(fpath; df=loadfinals(), reload=false)
     # Obtained by a single call of
     # ```
