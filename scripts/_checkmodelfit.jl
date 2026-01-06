@@ -97,15 +97,9 @@ function checkmodelfit(fpath; df=loadfinals(), reload=false)
     # Size 2000×4.
     ret = returned(model_cond, chn)
 
-    analyse_pred_dist_loc(df, metric, ret)
-
-    Main.@infiltrate
-    error("Infiltrated")
-
-    # analyse_pred_dist_scale(df, metric, ret)
-
-    Main.@infiltrate
-    error("Infiltrated")
+    if confirm("Run RAM-hungry analyse_pred_dist_loc?")
+        analyse_pred_dist_loc(df, metric, ret; dirname_out)
+    end
 
     ppc(df_some, chn_pred, metric; dirname_out)
 
@@ -149,7 +143,7 @@ function _diagnostics(df, chn, metric; dirname_out, dotraceplot=false)
         "analyse_finals",
         "checkmodelfit",
         dirname_out,
-        savename("diagnostics", (; metric), "txt"),
+        savename("diagnostics", (;), "txt"),
     )
     safesave(fpath, join([_rhat, ess_bulk, ess_tail], "\n\n"))
     println("Wrote rhat/ESS diagnostics to $fpath .")
@@ -162,7 +156,7 @@ function _diagnostics(df, chn, metric; dirname_out, dotraceplot=false)
             "analyse_finals",
             "checkmodelfit",
             dirname_out,
-            savename("traceplot", (; metric), "pdf"),
+            savename("traceplot", (;), "pdf"),
         )
         safesave(fpath, fig)
         @info "Wrote traceplots to $fpath ."
@@ -252,17 +246,14 @@ function ppc(df_some, chn_pred, metric; dirname_out)
         "$ncovered/$(nrow(df_some)) ≈ $rate_covered % observations are " *
         "covered by their $(hdi)% posterior predictive interval."
     @info strcoverage
-    let config = Dict(pairs((; metric)))
-        tag!(config)
-        fpath = datadir(
-            "20-algorithms",
-            "analyse_finals",
-            "checkmodelfit",
-            dirname_out,
-            savename("Coverage", config, "txt"),
-        )
-        safesave(fpath, strcoverage)
-    end
+    fpath = datadir(
+        "20-algorithms",
+        "analyse_finals",
+        "checkmodelfit",
+        dirname_out,
+        savename("Coverage", (;), "txt"),
+    )
+    safesave(fpath, strcoverage)
 
     # Use medians or means of the output distributions as predictors for the
     # next checks.
@@ -286,17 +277,14 @@ function ppc(df_some, chn_pred, metric; dirname_out)
     )
     resize_to_layout!(fig)
 
-    let config = Dict(pairs((; metric)))
-        tag!(config)
-        fpath = plotsdir(
-            "analyse_finals",
-            "checkmodelfit",
-            dirname_out,
-            savename("Residuals", config, "pdf"),
-        )
-        safesave(fpath, fig)
-        @info "Wrote residual plot to $fpath ."
-    end
+    fpath = plotsdir(
+        "analyse_finals",
+        "checkmodelfit",
+        dirname_out,
+        savename("Residuals", (;), "pdf"),
+    )
+    safesave(fpath, fig)
+    @info "Wrote residual plot to $fpath ."
     display(fig)
     println()
 
@@ -306,17 +294,14 @@ function ppc(df_some, chn_pred, metric; dirname_out)
             "$longmetric.res",
             "$longmetric";
         )
-        let config = Dict(pairs((; metric, alg)))
-            tag!(config)
-            fpath = plotsdir(
-                "analyse_finals",
-                "checkmodelfit",
-                dirname_out,
-                savename("Residuals", config, "pdf"),
-            )
-            safesave(fpath, fig)
-            @info "Wrote residual plot to $fpath ."
-        end
+        fpath = plotsdir(
+            "analyse_finals",
+            "checkmodelfit",
+            dirname_out,
+            savename("Residuals", (; alg), "pdf"),
+        )
+        safesave(fpath, fig)
+        @info "Wrote residual plot to $fpath ."
         @info "Residuals for $alg alone:"
         display(fig)
         println()
@@ -362,17 +347,14 @@ function ppc(df_some, chn_pred, metric; dirname_out)
             ),
         )
         display(fig)
-        let config = Dict(pairs((; metric)))
-            tag!(config)
-            fpath = plotsdir(
-                "analyse_finals",
-                "checkmodelfit",
-                dirname_out,
-                savename("ResidualsPerAlgorithm", config, "pdf"),
-            )
-            safesave(fpath, fig)
-            @info "Wrote per-algorithm residual plot to $fpath ."
-        end
+        fpath = plotsdir(
+            "analyse_finals",
+            "checkmodelfit",
+            dirname_out,
+            savename("ResidualsPerAlgorithm", (;), "pdf"),
+        )
+        safesave(fpath, fig)
+        @info "Wrote per-algorithm residual plot to $fpath ."
         println()
     end
 
@@ -400,17 +382,14 @@ function ppc(df_some, chn_pred, metric; dirname_out)
         hist!(ax, pit_values; bins=nbins)
         hlines!(ax, length(pit_values) / nbins; linestyle=:dash, color=:black)
         display(fig)
-        let config = Dict(pairs((; metric)))
-            tag!(config)
-            fpath = plotsdir(
-                "analyse_finals",
-                "checkmodelfit",
-                dirname_out,
-                savename("PITGlobal", config, "pdf"),
-            )
-            safesave(fpath, fig)
-            @info "Wrote global PIT plot to $fpath ."
-        end
+        fpath = plotsdir(
+            "analyse_finals",
+            "checkmodelfit",
+            dirname_out,
+            savename("PITGlobal", (;), "pdf"),
+        )
+        safesave(fpath, fig)
+        @info "Wrote global PIT plot to $fpath ."
         println()
     end
 
@@ -456,17 +435,14 @@ function ppc(df_some, chn_pred, metric; dirname_out)
             col += 1
         end
         display(fig)
-        let config = Dict(pairs((; metric)))
-            tag!(config)
-            fpath = plotsdir(
-                "analyse_finals",
-                "checkmodelfit",
-                dirname_out,
-                savename("PITPerAlgorithm", config, "pdf"),
-            )
-            safesave(fpath, fig)
-            @info "Wrote per-algorithm PIT plot to $fpath ."
-        end
+        fpath = plotsdir(
+            "analyse_finals",
+            "checkmodelfit",
+            dirname_out,
+            savename("PITPerAlgorithm", (;), "pdf"),
+        )
+        safesave(fpath, fig)
+        @info "Wrote per-algorithm PIT plot to $fpath ."
         println()
     end
 
@@ -595,19 +571,22 @@ Given a `df = loadfinals()` and a sample of predictive distribution location
 parameters (`ret = returned(model_cond, chn)`), analyse whether the predictive
 distribution locations and the observations of the metric are correlated.
 """
-function analyse_pred_dist_loc(df, metric, ret)
+function analyse_pred_dist_loc(df, metric, ret; dirname_out)
     metric_longname = _config(metric).longname
 
     # Size (nrow(df))×8000.
     #
     # For each data point in y, a 8000-sample from the distribution over
     # locations, transformed to the original scale.
+    @info "Getting location distribution sample for each observation, may "*
+          "take some time and RAM …"
     sample_loc =
         let t = _config(metric).transform_location,
             loc = _config(metric).location
 
             reduce(hcat, [t.(getproperty(r, loc)) for r in ret])
         end
+    @info "Got it!"
     # Location of each distribution over locations (mean or median depends on
     # underlying model).
     #
@@ -651,7 +630,7 @@ function analyse_pred_dist_loc(df, metric, ret)
             "analyse_finals",
             "checkmodelfit",
             dirname_out,
-            savename("PredLocation", (; cfg), "pdf"),
+            savename("PredLocation", (;), "pdf"),
         )
         safesave(fpath, fig)
         @info "Wrote to $fpath ."
