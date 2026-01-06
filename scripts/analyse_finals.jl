@@ -581,6 +581,7 @@ function analyse_coefs(df, metric)
     display(fig)
     println()
     fpath = datadir(
+        "20-algorithms",
         "analyse_finals",
         "analyse_coefs",
         savename("RangebarsCoefPosteriors", (; metric), "pdf"),
@@ -643,6 +644,7 @@ function analyse_coefs(df, metric)
             println()
 
             fpath = datadir(
+                "20-algorithms",
                 "analyse_finals",
                 "analyse_coefs",
                 savename("RangebarsRanks", (; metric), "pdf"),

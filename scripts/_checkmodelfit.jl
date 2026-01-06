@@ -1,4 +1,4 @@
-function checkmodelfit(fpath; df=loadfinals())
+function checkmodelfit(fpath; df=loadfinals(), reload=false)
     # Obtained by a single call of
     # ```
     # while (seed = rand(Int)) < 0; end; println(seed)
@@ -51,25 +51,47 @@ function checkmodelfit(fpath; df=loadfinals())
 
     # For each row in the original data, get a distribution over `y`
     # according to the model.
-    @info "Sampling from posterior predictive distribution of $metric …" kwargs
-    chn_pred = predict(
-        rng,
-        _config(metric).modelfun(
-            n_algvars,
-            n_dgps,
-            df_some.var"params.idx_algvar",
-            df_some.var"params.idx_dgp",
-            disallowmissing(df_some.var"params.algorithm"),
-            coalesce.(df_some.var"params.alg.fixed.pop_size", 999),
-            df_some.var"params.dgp.DX_std",
-            df_some.var"params.dgp.K_std",
-            df_some.var"params.dgp.rcm_std",
-            df_some.var"params.dgp.K_sq_orth_std";
-            kwargs...,
-        ),
-        chn,
-    )
-    @info "Got sample from posterior predictive distribution."
+    dir_chn_pred = datadir("20-algorithms", "checkmodelfit", dirname_out)
+    mkpath(dir_chn_pred)
+    fpath_chn_pred =
+        dir_chn_pred * "/" * savename("chn_pred", (; metric), "jld2")
+    chn_pred = if !reload && isfile(fpath_chn_pred)
+        @info "Deserializing existing chn_pred from $fpath_chn_pred …"
+        load_object(fpath_chn_pred)
+    else
+        if reload
+            @info "Reload requested."
+        else
+            @info "Serialized posterior predictive distribution sample " *
+                  "not found."
+        end
+
+        @info "Sampling from posterior predictive distribution of $metric …" kwargs
+        chn_pred = predict(
+            rng,
+            _config(metric).modelfun(
+                n_algvars,
+                n_dgps,
+                df_some.var"params.idx_algvar",
+                df_some.var"params.idx_dgp",
+                disallowmissing(df_some.var"params.algorithm"),
+                coalesce.(df_some.var"params.alg.fixed.pop_size", 999),
+                df_some.var"params.dgp.DX_std",
+                df_some.var"params.dgp.K_std",
+                df_some.var"params.dgp.rcm_std",
+                df_some.var"params.dgp.K_sq_orth_std";
+                kwargs...,
+            ),
+            chn,
+        )
+        @info "Got sample from posterior predictive distribution."
+
+        @info "Storing sample from posterior predictive distribution …"
+        save_object(fpath_chn_pred, chn_pred)
+        @info "Done."
+
+        chn_pred
+    end
 
     ppc(df_some, chn_pred, metric; dirname_out)
 
@@ -93,6 +115,7 @@ function _diagnostics(df, chn, metric; dirname_out, dotraceplot=false)
     ess_tail = string(summarystats(summarystats(chn)[:, :ess_tail]))
     @info "ess_tail statistics for $metric\n" * ess_tail
     fpath = datadir(
+        "20-algorithms",
         "analyse_finals",
         "checkmodelfit",
         dirname_out,
@@ -202,6 +225,7 @@ function ppc(df_some, chn_pred, metric; dirname_out)
     let config = Dict(pairs((; metric)))
         tag!(config)
         fpath = datadir(
+            "20-algorithms",
             "analyse_finals",
             "checkmodelfit",
             dirname_out,
