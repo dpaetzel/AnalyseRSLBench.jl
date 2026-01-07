@@ -45,6 +45,9 @@ function checkmodelfit(fpath; df=loadfinals(), reload=false, analysepredloc=true
     _diagnostics(df, chn, metric; dirname_out)
 
     # Subsample a couple of rows from `df`, kinda stratified.
+    nper = 10
+    # Use this for faster prototyping.
+    # nper = 2
     df_some = @chain df begin
         shuffle(rng, _)
         @groupby Cols(
@@ -54,9 +57,7 @@ function checkmodelfit(fpath; df=loadfinals(), reload=false, analysepredloc=true
             "params.dgp.K",
             "params.dgp.rate_coverage_min",
         )
-        combine(_, x -> first(x, 5))
-        # Use this for faster prototyping.
-        # combine(_, x -> first(x, 2))
+        combine(_, x -> first(x, nper))
     end
 
     # For each row in the original data, get a distribution over `y`
@@ -64,7 +65,7 @@ function checkmodelfit(fpath; df=loadfinals(), reload=false, analysepredloc=true
     dir_chn_pred = datadir("20-algorithms", "checkmodelfit", dirname_out)
     mkpath(dir_chn_pred)
     fpath_chn_pred =
-        dir_chn_pred * "/" * savename("chn_pred", (; metric), "jld2")
+        dir_chn_pred * "/" * savename("chn_pred", (; metric, nper), "jld2")
     chn_pred = if !reload && isfile(fpath_chn_pred)
         @info "Deserializing existing chn_pred from $fpath_chn_pred …"
         load_object(fpath_chn_pred)
