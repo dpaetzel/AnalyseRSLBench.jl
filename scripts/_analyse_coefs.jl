@@ -129,10 +129,10 @@ function analyse_coefs(fpath; df=loadfinals())
     resize_to_layout!(fig)
     display(fig)
     println()
-    fpath = datadir(
-        "20-algorithms",
+    fpath = plotsdir(
         "analyse_finals",
         "analyse_coefs",
+        dirname_out,
         savename("RangebarsCoefPosteriors", (; metric), "pdf"),
     )
     safesave(fpath, fig)
@@ -192,10 +192,10 @@ function analyse_coefs(fpath; df=loadfinals())
             display(fig)
             println()
 
-            fpath = datadir(
-                "20-algorithms",
+            fpath = plotsdir(
                 "analyse_finals",
                 "analyse_coefs",
+                dirname_out,
                 savename("RangebarsRanks", (; metric), "pdf"),
             )
             safesave(fpath, fig)
@@ -216,8 +216,9 @@ function analyse_coefs(fpath; df=loadfinals())
             end
             display(dfchnranksαtop3probs)
             fpath = datadir(
-                "20-algorithms",
                 "analyse_finals",
+                "analyse_coefs",
+                dirname_out,
                 savename("top3probs", (; metric), "md"),
             )
             safesave(fpath, MDTable(dfchnranksαtop3probs))
