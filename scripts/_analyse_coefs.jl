@@ -1,4 +1,12 @@
-function analyse_coefs(df, metric)
+"""
+Ugly, but works: If you pass a `Symbol` (`:nrules`, `:d0`, or `:mae`), the
+default sample file is used, as configured in `_config`.
+"""
+function analyse_coefs(metric::Symbol; df=loadfinals())
+    return analyse_coefs(_config(String(metric)).fpath; df)
+end
+
+function analyse_coefs(fpath; df=loadfinals())
     set_mytheme!()
 
     # Obtained by a single call of
@@ -8,9 +16,29 @@ function analyse_coefs(df, metric)
     # on 2025-12-25 18:35.
     rng = Random.Xoshiro(7758215693143114149)
 
-    cfg = config(metric)
-    fpath = "data/20-algorithms/sample_finals/" * cfg.fname_chain
+    fname = basename(fpath)
+    dirname_out = splitext(fname)[1]
+
+    cfg = _parse_chain_fname(fname)
+    metric = cfg.metric
+
+    kwargs = cfg
+    kwargs = @delete kwargs.gitcommit
+    kwargs = @delete kwargs.dirty
+    kwargs = @delete kwargs.nchains
+    kwargs = @delete kwargs.nsample
+    kwargs = @delete kwargs.seed
+    kwargs = @delete kwargs.seedtrain
+    kwargs = @delete kwargs.metric
+    kwargs = @delete kwargs.ensureminimum
+    kwargs = @delete kwargs.altprior
+    if hasproperty(kwargs, :randeffs)
+        kwargs = @delete kwargs.randeffs
+    end
+
+    @info "Loading chain from path $fpath …"
     chn = load_object(fpath)
+    @info "Loaded chain."
 
     # Prepare a map from `idx_algvar` to `algvar` (the parameter numbering uses
     # `idx_algvar`).
