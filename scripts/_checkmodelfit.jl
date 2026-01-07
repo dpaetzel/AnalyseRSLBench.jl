@@ -592,14 +592,14 @@ function analyse_pred_dist_loc(df, metric, ret; dirname_out)
     #
     # For each data point in y, a 8000-sample from the distribution over
     # locations, transformed to the original scale.
-    @info "Getting location distribution sample for each observation, may "*
-          "take some time and RAM …"
-    sample_loc =
-        let t = _config(metric).transform_location,
-            loc = _config(metric).location
-
-            reduce(hcat, [t.(getproperty(r, loc)) for r in ret])
-        end
+    @info "Getting location distribution sample for each observation … "
+    loc = _config(metric).location
+    nobs = length(getproperty(ret[1], loc))
+    nsamples = length(ret)
+    sample_loc = Matrix{Float64}(undef, nobs, nsamples)
+    for i in eachindex(ret)
+        sample_loc[:, i] = getproperty(ret[i], loc)
+    end
     @info "Got it!"
     # Location of each distribution over locations (mean or median depends on
     # underlying model).
@@ -610,11 +610,18 @@ function analyse_pred_dist_loc(df, metric, ret; dirname_out)
     #
     # Size (nrow(df)).
     location_loc = dropdims(mean(sample_loc; dims=2); dims=2)
-
     # Since the vectors are aligned, can simply add them to the DF.
     @transform! df :location_loc = location_loc
+    @transform! df :transformed_obs = _config(metric).transform_obs.($metric_longname)
+
+    display(@chain df begin
+        @orderby $"params.algorithm" $"params.variant"
+        @by Cols(groupby_algvar) :cor =
+            cor(:transformed_obs, :location_loc)
+    end)
+
     # AOG's linear() does not let me change color. Do the linear by hand.
-    dflinear = let (x, y) = (metric_longname, :location_loc)
+    dflinear = let (x, y) = (:transformed_obs, :location_loc)
         dflinear = @chain df begin
             @by Cols(groupby_algvar) @astable begin
                 :slope = cov($x, $y) / var($x)
@@ -627,7 +634,7 @@ function analyse_pred_dist_loc(df, metric, ret; dirname_out)
             AOG.data(df) *
             # AOG.mapping(:location_loc, metric_longname; layout=AOGalgvar) *
             AOG.mapping(
-                metric_longname => pretty(metric_longname),
+                :transformed_obs => L"$%$(pretty_nolatex(metric_longname))$ (model-internal scale)",
                 :location_loc => "Location of predictive distribution";
             ) *
             AOG.visual(Scatter; alpha=0.2) +

@@ -6,7 +6,7 @@ function _config(metric)
             modelfun=genmodel,
             location=:μ_safe,
             scale=:ν_safe,
-            transform_location=identity,
+            transform_obs=identity,
         ),
         "nrules" => (;
             fpath="data/20-algorithms/sample_finals/chains_nrules_altprior=false_ensureminimum=0.0_gitcommit=e4d6dbdcd969fd4660ae878b0a696b874792a989-dirty_nchains=4_nsample=2000_prior.μ-α=3.0_prior.σ-α=1.5_prior.σ-σ=0.5_randeffs=none_seed=5070998078605649144_seedtrain=100.jld2",
@@ -14,7 +14,7 @@ function _config(metric)
             modelfun=nrules_model,
             location=:log_μ,
             scale=:σ,
-            transform_location=exp,
+            transform_obs=log,
         ),
         "d0" => (;
             fpath="data/20-algorithms/sample_finals/chains_d0_altprior=false_ensureminimum=1e-6_gitcommit=9596f4ddd5dafeb2e0c9d0d9c86901e3b70665c1-dirty_nchains=4_nsample=2000_prior.μ-α=1.5_prior.μ-ν=3.0_prior.σ-α=1.5_prior.σ-ν=1.0_randeffs=none_seed=860965128475033195_seedtrain=100.jld2",
@@ -22,7 +22,7 @@ function _config(metric)
             modelfun=genmodel,
             location=:μ_safe,
             scale=:ν_safe,
-            transform_location=identity,
+            transform_obs=identity,
         ),
     )[metric]
 end
