@@ -398,7 +398,7 @@ function ppc(df_some, chn_pred, metric; dirname_out)
     # Also compute PIT histograms per-algorithm to check whether there are
     # differences that would skew my results too much.
     df_some[!, :y_pred] = eachrow(y_pred')
-    df_some = sort(df_some, "params.algorithm")
+    df_some = sort(df_some, ["params.algorithm", "params.variant"])
     let row = 1, col = 1
         fig = Figure(figure_padding=10)
         for sdf in (@groupby df_some ["params.algorithm", "params.variant"])
