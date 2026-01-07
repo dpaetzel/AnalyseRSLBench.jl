@@ -425,11 +425,10 @@ function ppc(df_some, chn_pred, metric; dirname_out)
             #         F_below + rand() * (F_at - F_below)
             #     end for i in 1:nrow(sdf)
             # ]
-            nbins = 10
-            hist!(ax, pit_values; bins=nbins)
+            hist!(ax, pit_values; bins=0:0.1:1)
             hlines!(
                 ax,
-                length(pit_values) / nbins;
+                length(pit_values) / 10;
                 linestyle=:dash,
                 color=:black,
             )
@@ -440,9 +439,8 @@ function ppc(df_some, chn_pred, metric; dirname_out)
         # Add global PIT to the facet since there is room for one more.
         let pit_values = [mean(y_pred[:, i] .≤ y_obs[i]) for i in 1:length(y_obs)]
             ax = Axis(fig[end, end], title="All variants")
-            nbins = 10
-            hist!(ax, pit_values; bins=nbins)
-            hlines!(ax, length(pit_values) / nbins; linestyle=:dash, color=:black)
+            hist!(ax, pit_values; bins=0:0.1:1)
+            hlines!(ax, length(pit_values) / 10; linestyle=:dash, color=:black)
         end
 
         # Add axis labels.

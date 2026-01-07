@@ -196,9 +196,9 @@ prettydict = Dict(
     :fiteval => "Fitness Function",
     "NegAIC" => "AICc",
     "WeightedSum" => "MAE with Soft-capped Rule Penalty",
-    "metrics.test.abserr.y_pred_dgp.mean.mean" => raw"MAE",
+    "metrics.test.abserr.y_pred_dgp.mean.mean" => raw"\text{MAE}^{(\text{O})}",
     "metrics.nrules_incldefault" => raw"K^{(\text{obs})}",
-    "metrics.dissim" => raw"d_0",
+    "metrics.dissim" => raw"d^{(\text{O})}",
     "metrics.dissim.sum_min_dgp2model" => raw"Σ^{(\text{D}\to\text{M})}",
     "metrics.dissim.sum_min_model2dgp" => raw"Σ^{(\text{M}\to\text{D})}",
     :K_sq_orth_std => raw"K^2_{(\text{orth std})}",
@@ -463,6 +463,12 @@ function loadfinals(; reload=false)
         r"^N(...)$" => s"$K_{\\max}=\1$",
         r"^.e$" => (x -> "$(uppercase(x))"),
         r"^fs-(..)-(..)-(..)$" => s"\1-\2-\3",
+    )
+
+    @rtransform! df $"params.algorithm" = replace(
+        $"params.algorithm",
+        r"^DT$" => "CART",
+        r"^MGA$" => "MGARS",
     )
 
     return df
