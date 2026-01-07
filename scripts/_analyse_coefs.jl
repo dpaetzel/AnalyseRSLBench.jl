@@ -83,7 +83,8 @@ function analyse_coefs(fpath; df=loadfinals())
         @rtransform $"param" = match(rx, $"column")[1]
         # Map β_DX[1] to "XCSF N100" etc.
         @rtransform $"idx_algvar" = parse(Int, match(rx, $"column")[2])
-        @rtransform $"Algorithm" = join(algvarmap[$"idx_algvar"], " ")
+        @rtransform $"Algorithm" =
+            LaTeXString(join(algvarmap[$"idx_algvar"], " ") * raw"$$")
         # Family for coloring.
         @rtransform $"alg" = algvarmap[$"idx_algvar"][1]
     end
