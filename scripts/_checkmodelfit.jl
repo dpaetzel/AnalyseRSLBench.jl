@@ -555,31 +555,6 @@ function residualplots(
     return fig
 end
 
-function instantiate_model(modelfun, df; kwargs...)
-    # Ugly that I hardcode this, but gotta move fast.
-    n_algvars = 11
-    n_dgps = 160
-
-    return modelfun(
-        n_algvars,
-        n_dgps,
-        df.var"params.idx_algvar",
-        df.var"params.idx_dgp",
-        disallowmissing(df.var"params.algorithm"),
-        coalesce.(df.var"params.alg.fixed.pop_size", 999),
-        df.var"params.dgp.DX_std",
-        df.var"params.dgp.K_std",
-        df.var"params.dgp.rcm_std",
-        df.var"params.dgp.K_sq_orth_std";
-        kwargs...,
-    )
-end
-
-function condition_model(model, y; ensureminimum=zero(y[1]))
-    y = max.(y, ensureminimum)
-    return model | (; y)
-end
-
 """
 Given a `df = loadfinals()` and a sample of predictive distribution location
 parameters (`ret = returned(model_cond, chn)`), analyse whether the predictive
