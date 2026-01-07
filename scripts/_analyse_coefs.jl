@@ -114,6 +114,9 @@ function analyse_coefs(fpath; df=loadfinals())
         AOG.mapping(; color="alg") *
         (
             quantile_ranges +
+            # Does not work, sadly (weird b/c for layout it seems to work).
+            # sortalgs = sort(unique(dfchnstats.Algorithm))
+            # AOG.mapping("med", "Algorithm" => AOG.sorter(sortalgs)) *
             AOG.mapping("med", "Algorithm") *
             AOG.visual(Scatter; markersize=10, marker=:vline)
         ) + AOG.mapping(0) * AOG.visual(VLines; linestyle=:dash)
