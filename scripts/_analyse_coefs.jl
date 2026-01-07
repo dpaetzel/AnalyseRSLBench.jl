@@ -71,7 +71,13 @@ function analyse_coefs(fpath; df=loadfinals())
     quantile50_ranges =
         AOG.mapping("Algorithm", "q25", "q75") *
         AOG.visual(Rangebars; direction=:x, linewidth=3)
-    quantile_ranges = quantile95_ranges + quantile50_ranges
+    # Do not plot 50% ranges for nrules because of calibration issues for narrow
+    # intervals.
+    quantile_ranges = if metric != "nrules"
+        quantile95_ranges + quantile50_ranges
+    else
+        quantile95_ranges
+    end
 
     # [1] = Parameter group name (e.g. β_K).
     # [2] = Algorithm index (e.g. 1).
@@ -85,6 +91,7 @@ function analyse_coefs(fpath; df=loadfinals())
         @rtransform $"idx_algvar" = parse(Int, match(rx, $"column")[2])
         @rtransform $"Algorithm" =
             LaTeXString(join(algvarmap[$"idx_algvar"], " ") * raw"$$")
+
         # Family for coloring.
         @rtransform $"alg" = algvarmap[$"idx_algvar"][1]
     end
