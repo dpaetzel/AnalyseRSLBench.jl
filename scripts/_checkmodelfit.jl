@@ -99,7 +99,7 @@ function checkmodelfit(fpath; df=loadfinals(), reload=false, analysepredloc=true
     # Size 2000×4.
     ret = returned(model_cond, chn)
 
-    if analysepredloc && confirm("Run RAM-hungry analyse_pred_dist_loc?")
+    if analysepredloc
         analyse_pred_dist_loc(df, metric, ret; dirname_out)
     end
 
