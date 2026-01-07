@@ -56,6 +56,18 @@ function allanalyses(; reload=false)
 
     df = loadfinals(; reload)
 
+    @info "Convergence checks:"
+    display(@chain df begin
+        @rsubset $"params.algorithm" != "DT"
+        @groupby ["params.algorithm", "params.variant"]
+        @combine begin
+            $"med" = median($"metrics.convscore")
+            $"q08" = quantile($"metrics.convscore", 0.8)
+            $"q09" = quantile($"metrics.convscore", 0.9)
+        end
+        sort
+    end)
+
     # analyse_prior(…)
 
     if confirm("Run model checks?")

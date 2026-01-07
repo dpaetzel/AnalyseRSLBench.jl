@@ -2,11 +2,11 @@
 Ugly, but works: If you pass a `Symbol` (`:nrules`, `:d0`, or `:mae`), the
 default sample file is used, as configured in `_config`.
 """
-function checkmodelfit(metric::Symbol; df=loadfinals(), reload=false)
-    return checkmodelfit(_config(String(metric)).fpath; df, reload)
+function checkmodelfit(metric::Symbol; df=loadfinals(), reload=false, analysepredloc=true)
+    checkmodelfit(_config(String(metric)).fpath; df, reload, analysepredloc)
 end
 
-function checkmodelfit(fpath; df=loadfinals(), reload=false)
+function checkmodelfit(fpath; df=loadfinals(), reload=false, analysepredloc=true)
     # Obtained by a single call of
     # ```
     # while (seed = rand(Int)) < 0; end; println(seed)
@@ -52,8 +52,9 @@ function checkmodelfit(fpath; df=loadfinals(), reload=false)
             groupby_algvar...,
             "params.dgp.DX",
             "params.dgp.K",
+            "params.dgp.rate_coverage_min",
         )
-        combine(_, x -> first(x, 10))
+        combine(_, x -> first(x, 5))
         # Use this for faster prototyping.
         # combine(_, x -> first(x, 2))
     end
@@ -97,27 +98,26 @@ function checkmodelfit(fpath; df=loadfinals(), reload=false)
     # Size 2000×4.
     ret = returned(model_cond, chn)
 
-    if confirm("Run RAM-hungry analyse_pred_dist_loc?")
+    if analysepredloc && confirm("Run RAM-hungry analyse_pred_dist_loc?")
         analyse_pred_dist_loc(df, metric, ret; dirname_out)
     end
 
     ppc(df_some, chn_pred, metric; dirname_out)
 
-    @warn "Consider sanity check for nonzero slopes"
     # Sanity check whether slopes are nonzero.
     # let variant = "N800"
-    let variant = "fs-st-xc-mw"
-        idx_algvar = @chain df begin
-            @rsubset $"params.variant" == variant
-            @select $"params.idx_algvar"
-            unique("params.idx_algvar")
-            only(_).var"params.idx_algvar"
-        end
-        @show mean(chn["β_DX[$idx_algvar]"])
-        @show mean(chn["β_K[$idx_algvar]"])
-        @show mean(chn["β_K2[$idx_algvar]"])
-        @show mean(chn["β_rcm[$idx_algvar]"])
-    end
+    # let variant = "fs-st-xc-mw"
+    #     idx_algvar = @chain df begin
+    #         @rsubset $"params.variant" == variant
+    #         @select $"params.idx_algvar"
+    #         unique("params.idx_algvar")
+    #         only(_).var"params.idx_algvar"
+    #     end
+    #     @show mean(chn["β_DX[$idx_algvar]"])
+    #     @show mean(chn["β_K[$idx_algvar]"])
+    #     @show mean(chn["β_K2[$idx_algvar]"])
+    #     @show mean(chn["β_rcm[$idx_algvar]"])
+    # end
 
     return nothing
 end
@@ -376,30 +376,30 @@ function ppc(df_some, chn_pred, metric; dirname_out)
     # estimate of F_i(y_obs[i]).
     #
     # If Y is drawn from a distribution with CDF F, then F(Y) ~ Uniform(0,1).
-    let pit_values = [mean(y_pred[:, i] .≤ y_obs[i]) for i in 1:length(y_obs)]
-        fig = Figure()
-        ax = Axis(fig[1, 1]; xlabel="Predictive quantile", ylabel="Count")
-        nbins = 10
-        hist!(ax, pit_values; bins=nbins)
-        hlines!(ax, length(pit_values) / nbins; linestyle=:dash, color=:black)
-        display(fig)
-        fpath = plotsdir(
-            "analyse_finals",
-            "checkmodelfit",
-            dirname_out,
-            savename("PITGlobal", (;), "pdf"),
-        )
-        safesave(fpath, fig)
-        @info "Wrote global PIT plot to $fpath ."
-        println()
-    end
+    # let pit_values = [mean(y_pred[:, i] .≤ y_obs[i]) for i in 1:length(y_obs)]
+    #     fig = Figure()
+    #     ax = Axis(fig[1, 1]; xlabel="Predictive quantile", ylabel="Count")
+    #     nbins = 10
+    #     hist!(ax, pit_values; bins=nbins)
+    #     hlines!(ax, length(pit_values) / nbins; linestyle=:dash, color=:black)
+    #     display(fig)
+    #     fpath = plotsdir(
+    #         "analyse_finals",
+    #         "checkmodelfit",
+    #         dirname_out,
+    #         savename("PITGlobal", (;), "pdf"),
+    #     )
+    #     safesave(fpath, fig)
+    #     @info "Wrote global PIT plot to $fpath ."
+    #     println()
+    # end
 
     # Also compute PIT histograms per-algorithm to check whether there are
     # differences that would skew my results too much.
     df_some[!, :y_pred] = eachrow(y_pred')
     df_some = sort(df_some, "params.algorithm")
     let row = 1, col = 1
-        fig = Figure()
+        fig = Figure(figure_padding=10)
         for sdf in (@groupby df_some ["params.algorithm", "params.variant"])
             # for (alg, var) in
             #     eachrow(unique(@select df_some $"params.algorithm" $"params.variant"))
@@ -411,7 +411,7 @@ function ppc(df_some, chn_pred, metric; dirname_out)
             alg, var = sdf[1, "params.algorithm"], sdf[1, "params.variant"]
 
             # ax = Axis(fig[1, 1]; xlabel="Predictive quantile", ylabel="Count")
-            ax = Axis(fig[row, col]; title="$alg $var")
+            ax = Axis(fig[row, col]; title=L"%$alg %$var$$")
             pit_values = [
                 mean(sdf[i, :y_pred] .≤ sdf[i, longmetric]) for
                 i in 1:nrow(sdf)
@@ -435,6 +435,20 @@ function ppc(df_some, chn_pred, metric; dirname_out)
 
             col += 1
         end
+
+        # Add global PIT to the facet since there is room for one more.
+        let pit_values = [mean(y_pred[:, i] .≤ y_obs[i]) for i in 1:length(y_obs)]
+            ax = Axis(fig[end, end], title="All variants")
+            nbins = 10
+            hist!(ax, pit_values; bins=nbins)
+            hlines!(ax, length(pit_values) / nbins; linestyle=:dash, color=:black)
+        end
+
+        # Add axis labels.
+        ax = content(fig[end, 1])
+        ax.xlabel = "Predictive quantile"
+        ax.ylabel = "Count"
+
         display(fig)
         fpath = plotsdir(
             "analyse_finals",
@@ -579,7 +593,7 @@ function analyse_pred_dist_loc(df, metric, ret; dirname_out)
     #
     # For each data point in y, a 8000-sample from the distribution over
     # locations, transformed to the original scale.
-    @info "Getting location distribution sample for each observation, may " *
+    @info "Getting location distribution sample for each observation, may "*
           "take some time and RAM …"
     sample_loc =
         let t = _config(metric).transform_location,
