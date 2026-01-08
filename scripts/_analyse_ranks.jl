@@ -2,13 +2,15 @@
 Ugly, but works: If you pass a `Symbol` (`:nrules`, `:d0`, or `:mae`), the
 default sample file is used, as configured in `_config`.
 """
-function analyse_ranks(metric::Symbol; df=loadfinals())
-    return analyse_ranks(_config(String(metric)).fpath; df)
+function getranks(
+    metric::Symbol;
+    df=loadfinals(),
+    rowfilter=["all" => (row -> true)],
+)
+    return getranks(_config(String(metric)).fpath; df, rowfilter)
 end
 
-function analyse_ranks(fpath; df=loadfinals())
-    set_mytheme!()
-
+function getranks(fpath; df=loadfinals(), rowfilter=["all" => (row -> true)])
     # Obtained by a single call of
     # ```
     # while (seed = rand(Int)) < 0; end; println(seed)
@@ -92,11 +94,28 @@ function analyse_ranks(fpath; df=loadfinals())
         DataFrame(sample_scale', algnames)
     end
 
+    # Construct a long-style DF for all rowfilters given.
+    dfranks = DataFrame()
+    for (labl, rfilt) in rowfilter
+        let _dfranks = _getranks(metric, df, df_scale, rfilt)
+            _dfranks[!, :label] .= labl
+            append!(dfranks, _dfranks)
+        end
+    end
+
+    return dfranks
+end
+
+function _getranks(metric, df, df_scale, rowfilter)
+    nsamples = length(df.sample_loc[1])
+
     # For each algorithm, get an 8000-sample from the posterior distribution of
     # the average metric-distribution-location across the DGPs considered: Align
     # by posterior sample, average over DGPs. Next step can then rank across
     # algorithms.
     df_ = @chain df begin
+        filter(rowfilter, _)
+
         # Merge algvar into one column, so I can `unstack` on it later as well
         # as can access df_scale.
         @rtransform $"Algorithm" =
@@ -164,6 +183,28 @@ function analyse_ranks(fpath; df=loadfinals())
         @select! Not("column")
     end
 
+    return dfranks_summary
+end
+
+function analyse_ranks(metric::Symbol)
+    set_mytheme!()
+
+    rnks = getranks(
+        metric;
+        rowfilter=[
+            L"All DGPs$$" => (row -> true),
+            L"$K=1$" => (row -> row.var"params.dgp.K" == 1),
+            L"$K=9$" => (row -> row.var"params.dgp.K" == 9),
+            L"$D_\mathbb{X} = 2$" => (row -> row.var"params.dgp.DX" == 2),
+            L"$D_\mathbb{X} = 11$" =>
+                (row -> row.var"params.dgp.DX" == 11),
+            L"$r_{\text{cov min}}$" =>
+                (row -> row.var"params.dgp.rate_coverage_min" == 0.5),
+            L"$r_{\text{cov min}}$" =>
+                (row -> row.var"params.dgp.rate_coverage_min" == 0.8),
+        ],
+    )
+
     quantile95_ranges =
         AOG.mapping(AOGalgvar, "q025", "q975") *
         AOG.visual(Rangebars; direction=:x)
@@ -174,26 +215,17 @@ function analyse_ranks(fpath; df=loadfinals())
     quantile_ranges = quantile95_ranges
 
     layers =
-        AOG.data(dfranks_summary) *
-        AOG.mapping(; color="params.algorithm") *
+        AOG.data(rnks) *
+        AOG.mapping(; color="params.algorithm", layout="label") *
         (
             quantile_ranges +
             # AOG.mapping("med", AOGalgvar) *
             AOG.mapping("mean", AOGalgvar) *
             AOG.visual(Scatter; markersize=10, marker=:vline)
         )
-    fig = AOG.draw(
-        layers;
-        facet=(; linkxaxes=:none),
-        legend=(; show=false),
-        axis=(; height=200, width=200, xticks=1:11),
-    )
-    resize_to_layout!(fig)
+    fig = AOG.draw(layers; axis=(; width=200, height=200))
     display(fig)
     println()
-
-    Main.@infiltrate
-    error("Infiltrated")
 
     return nothing
 end
