@@ -23,6 +23,7 @@ include("_config.jl")
 include("_parse_chain_fname.jl")
 include("_checkmodelfit.jl")
 include("_analyse_coefs.jl")
+include("_analyse_ranks.jl")
 
 groupby_grid =
     ["params.dgp.DX", "params.dgp.K", "params.dgp.rate_coverage_min"]
@@ -77,6 +78,10 @@ function allanalyses(; reload=false)
 
     for metric in ["mae", "nrules", "d0"]
         analyse_coefs(df, metric)
+    end
+
+    for metric in ["mae", "nrules", "d0"]
+        analyse_ranks(df, metric)
     end
 
     if confirm("Run d0 part analyses?")
