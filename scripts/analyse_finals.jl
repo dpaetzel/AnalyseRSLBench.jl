@@ -3,6 +3,7 @@
 using Dates
 using Distributions
 using JLD2
+using KernelDensity
 using LinearAlgebra
 using Random
 using StatsBase
@@ -26,6 +27,7 @@ include("_analyse_coefs.jl")
 include("_preprocess_loc_scale.jl")
 include("_analyse_ranks.jl")
 include("_analyse_d0_parts.jl")
+include("_analyse_dom.jl")
 
 groupby_grid =
     ["params.dgp.DX", "params.dgp.K", "params.dgp.rate_coverage_min"]
