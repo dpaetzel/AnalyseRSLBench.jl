@@ -71,13 +71,7 @@ function analyse_coefs(fpath; df=loadfinals())
     quantile50_ranges =
         AOG.mapping("Algorithm", "q25", "q75") *
         AOG.visual(Rangebars; direction=:x, linewidth=3)
-    # Do not plot 50% ranges for nrules because of calibration issues for narrow
-    # intervals.
-    quantile_ranges = if metric != "nrules"
-        quantile95_ranges + quantile50_ranges
-    else
-        quantile95_ranges
-    end
+    quantile_ranges = quantile95_ranges + quantile50_ranges
 
     # [1] = Parameter group name (e.g. β_K).
     # [2] = Algorithm index (e.g. 1).
