@@ -23,6 +23,7 @@ include("_config.jl")
 include("_parse_chain_fname.jl")
 include("_checkmodelfit.jl")
 include("_analyse_coefs.jl")
+include("_preprocess_loc_scale.jl")
 include("_analyse_ranks.jl")
 include("_analyse_d0_parts.jl")
 
@@ -358,4 +359,62 @@ function summarize_cols(df, transforms::Vector{Pair{String,Function}})
         ) for col in colnames
     ]
     return DataFrame(rows)
+end
+
+"""
+Used by several functions.
+"""
+function _summarize_across_dgps(metric, df, df_scale, rowfilter)
+    nsamples = length(df.sample_loc[1])
+
+    # For each algorithm, get an 8000-sample from the posterior distribution of
+    # the average metric-distribution-location across the DGPs considered: Align
+    # by posterior sample, average over DGPs. Next step can then rank across
+    # algorithms.
+    df_ = @chain df begin
+        filter(rowfilter, _)
+
+        # Merge algvar into one column, so I can `unstack` on it later as well
+        # as can access df_scale.
+        @rtransform $"Algorithm" =
+            $"params.algorithm" * " " * $"params.variant"
+        @select Not("params.algorithm", "params.variant")
+
+        @by Cols("Algorithm") begin
+            # - reduce(hcat, :sample_loc) creates a nsamples×nrow(sdf) matrix.
+            # - Take mean over sdf rows, to get (per algorithm) `nsamples` samples
+            #   of the distribution of the algorithm's mean location of `metric`
+            #   across the set of DGPs considered.
+            :summary_loc = dropdims(
+                mean(
+                    # Some metrics were logged as log_… and need to get exp
+                    # before taking means.
+                    _config(
+                        metric,
+                    ).transform_loc.(reduce(hcat, (:sample_loc)));
+                    dims=2,
+                );
+                dims=2,
+            )
+            # Stuff is aligned so far, let's keep note of the ordering.
+            :idx_sample = 1:nsamples
+        end
+
+        # Create a matrix. The `:idx_sample` helps to make sure things are aligned.
+        unstack(:idx_sample, "Algorithm", "summary_loc")
+
+        # Remove the idx_sample column now, it served it's purpose.
+        @select Not(:idx_sample)
+    end
+
+    # For some (actually, just one) of the models, the :summary_loc has to be
+    # transformed to obtain proper means. (I.e. for the log-normal observation
+    # model, :summary_locs are medians.)
+    if _config(metric).must_transform_loc_mean
+        for n in names(df_)
+            df_[:, n] .*= exp.(df_scale[:, n] .^ 2 ./ 2)
+        end
+    end
+
+    return df_
 end

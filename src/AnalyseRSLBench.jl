@@ -465,7 +465,7 @@ function loadfinals(; reload=false)
         $"params.variant",
         r"^N(...)$" => s"$K_{\\max}=\1$",
         r"^.e$" => (x -> "$(uppercase(x))"),
-        r"^fs-ts-(..)-(..)$" => s"\2-\3",
+        r"^fs-st-(..)-(..)$" => s"\1-\2",
     )
 
     @rtransform! df $"params.algorithm" =
