@@ -5,6 +5,7 @@ using Distributions
 using JLD2
 using KernelDensity
 using LinearAlgebra
+using Printf
 using Random
 using StatsBase
 using Turing

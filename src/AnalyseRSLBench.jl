@@ -151,7 +151,7 @@ function set_mytheme!()
     )
     return update_theme!(;
         size=(600, 400),
-        figure_padding=0,
+        figure_padding=5,
         # palette=(; colors=:seaborn_colorblind),
         # https://docs.makie.org/stable/explanations/figure#Matching-figure-and-font-sizes-to-documents
         pt_per_unit=1,

@@ -81,20 +81,34 @@ function _analyse_dom_pairwise(; rowfilter=row -> true)
         mat[idx[a], idx[b]] = v / length(df_mae[:, 1])
     end
 
+    x, y = 1:nalgs, 1:nalgs
     fig = AOG.draw(AOG.mapping(x, y, mat) * AOG.visual(Heatmap))
-    x, y = 1:n, 1:n
     ax = content(fig.figure[1, 1])
-    ax.xticks = (1:n, algs)
-    ax.yticks = (1:n, algs)
+    ax.xticks = (1:nalgs, algs)
+    ax.yticks = (1:nalgs, algs)
     ax.xticklabelrotation = π / 4
+
+    for i in 1:nalgs, j in 1:nalgs
+        # if round(mat[i, j]; digits=2) == 0.0
+        #     continue
+        # end
+        txtcolor = mat[i, j] < 0.5 ? :white : :black
+        label = @sprintf("%.2f", round(mat[i, j], digits=2))
+        text!(ax, "$label", position = (i, j),
+            color = txtcolor, align = (:center, :center))
+    end
+
+    vlines!(ax, 0.5:1:(nalgs+0.5); color=:white, linewidth=0.5)
+    hlines!(ax, 0.5:1:(nalgs+0.5); color=:white, linewidth=0.5)
+
+
     fpath = plotsdir(
         "analyse_finals",
         "analyse_dom",
-        dirname_out,
         savename("HeatmapPairwise", (;), "pdf"),
     )
     safesave(fpath, fig)
-    println("Wrote $metric pairwise domination heatmap to $fpath .")
+    println("Wrote pairwise domination heatmap to $fpath .")
 
     return nothing
 end
@@ -217,7 +231,7 @@ function analyse_dom()
             color=AOGfamily,
         ) *
         AOG.visual(BarPlot; direction=:x)
-    fig = AOG.draw(layers; axis=(; width=200, height=200))
+    fig = AOG.draw(layers; axis=(; width=200, height=200), legend=(; show=false))
     resize_to_layout!(fig)
     display(fig)
     println()
@@ -264,7 +278,7 @@ function analyse_dom()
         Dict(eachrow(_))
     end
 
-    fig = Figure(; size=(600,400), figure_padding=5)
+    fig = Figure(; size=(500,320), figure_padding=5)
     ax = Axis(fig[1,1])
     colors = Makie.wong_colors()
     algnames = sort(collect(keys(dict_density)))
