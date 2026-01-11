@@ -56,12 +56,21 @@ function analyse_d0_parts(; df=loadfinals(), normalize=true)
     @rtransform! df $"metrics.dissim.sum_min_dgp2model" =
         $"metrics.dissim.sum_min_dgp2model" / ($"params.dgp.K" + 1)
 
-
     if normalize
         # Getting everything on the same scale by dividing by the theoretical
         # maximum.
         @rtransform! df $"metrics.dissim.sum_min_model2dgp" =
             $"metrics.dissim.sum_min_model2dgp" / $"metrics.nrules_incldefault"
+    end
+
+    df_medians = @chain df begin
+        @groupby Cols(groupby_algvar, "params.dgp.K")
+        @combine begin
+            $"metrics.dissim.sum_min_dgp2model.median" =
+                median($"metrics.dissim.sum_min_dgp2model")
+            $"metrics.dissim.sum_min_model2dgp.median" =
+                median($"metrics.dissim.sum_min_model2dgp")
+        end
     end
 
     layers =
@@ -129,7 +138,29 @@ function analyse_d0_parts(; df=loadfinals(), normalize=true)
                     #         (x -> min(5, x / 80)),
                     # ) *
                     AOG.visual(Scatter; alpha=0.4)
-                # AOG.visual(Hexbin; threshold=0)
+                layers2 =
+                    AOG.data(
+                        @rsubset df_medians $"params.algorithm" == alg &&
+                                            $"params.variant" == variant
+                    ) *
+                    AOG.mapping(; layout="params.dgp.K" => prettyval(:K)) *
+                    (
+                        AOG.mapping(
+                            "metrics.dissim.sum_min_dgp2model.median" => "",
+                        ) * AOG.visual(VLines; color=:grey, alpha=0.6) +
+                        AOG.mapping(
+                            "metrics.dissim.sum_min_model2dgp.median" => "",
+                        ) * AOG.visual(HLines; color=:grey, alpha=0.6) +
+                        AOG.mapping(
+                            "metrics.dissim.sum_min_dgp2model.median" => "",
+                            "metrics.dissim.sum_min_model2dgp.median" => "",
+                        ) * AOG.visual(
+                            Scatter;
+                            marker=:diamond,
+                            color=:black,
+                            markersize=7,
+                        )
+                    )
                 _fig = fig[row, col]
                 if normalize
                     limits = ((-0.05, 0.75), (-0.05, 0.7))
@@ -138,7 +169,7 @@ function analyse_d0_parts(; df=loadfinals(), normalize=true)
                 end
                 axs = AOG.draw!(
                     _fig[2, :],
-                    layers,
+                    layers + layers2,
                     # AOG.scales(; Marker=(; palette=['x', 'o', Rect, '+']));
                     AOG.scales(;
                         Marker=(;
