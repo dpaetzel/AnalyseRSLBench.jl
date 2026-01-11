@@ -83,13 +83,10 @@ function analyse_d0_parts(; df=loadfinals())
             ("CART", "SE"),
             ("MGARS", "xs-mw"),
             ("MGARS", "xc-mw"),
-            ("XCSF", raw"$K_{\max}=800$"),
-        ],
-        [
-            ("MGARS", "xs-mc"),
-            ("XCSF", raw"$K_{\max}=100$"),
             ("XCSF", raw"$K_{\max}=200$"),
         ],
+        [("XCSF", raw"$K_{\max}=100$"), ("XCSF", raw"$K_{\max}=800$")],
+        [("MGARS", "xs-mc")],
     ]
 
     for (igroup, group) in enumerate(groups)
@@ -151,22 +148,28 @@ function analyse_d0_parts(; df=loadfinals())
                     tellwidth=false,
                 )
 
-                colgap!(content(_fig[2, :]), 1, 10)
-                rowgap!(content(_fig[2, :]), 1, 10)
+                if length(group) > 2
+                    rowgap!(content(_fig[2, :]), 1, 10)
+                end
+                if length(group) > 1
+                    colgap!(content(_fig[2, :]), 1, 10)
+                end
 
                 col += 1
             end
         end
 
         # Top right subgrid.
-        for i in 1:2, j in 1:2
-            ax = content(fig[1, end][2, 1][i, j])
-            ax.yticklabelsvisible = false
-            ax.yticksvisible = false
+        if length(group) > 1
+            for i in 1:2, j in 1:2
+                ax = content(fig[1, end][2, 1][i, j])
+                ax.yticklabelsvisible = false
+                ax.yticksvisible = false
+            end
         end
 
         # Bottom right subgrid.
-        if igroup < 3 # only exists for the first 2 groups
+        if length(group) > 2
             for i in 1:2, j in 1:2
                 ax = content(fig[2, end][2, 1][i, j])
                 ax.yticklabelsvisible = false
@@ -174,15 +177,17 @@ function analyse_d0_parts(; df=loadfinals())
             end
         end
 
-        # Bottom left axis gets labels.
-        ax = content(fig[2, 1][2, 1][2, 1])
-        # Plot above was: dgp2model, model2dgp
-        ax.xlabel = L"d^{(\text{O}\!\rightarrow)}"
-        ax.ylabel = L"d^{(\text{O}\!\leftarrow)}"
-        ax.xlabelvisible = true
-        ax.ylabelvisible = true
+        if length(group) > 2
+            # Bottom left axis of bottom row gets labels.
+            ax = content(fig[2, 1][2, 1][2, 1])
+            # Plot above was: dgp2model, model2dgp
+            ax.xlabel = L"d^{(\text{O}\!\rightarrow)}"
+            ax.ylabel = L"d^{(\text{O}\!\leftarrow)}"
+            ax.xlabelvisible = true
+            ax.ylabelvisible = true
+        end
 
-        # Bottom left axis gets labels.
+        # Bottom left axis of top row gets labels.
         ax = content(fig[1, 1][2, 1][2, 1])
         # Plot above was: dgp2model, model2dgp
         ax.xlabel = L"d^{(\text{O}\!\rightarrow)}"
@@ -214,16 +219,34 @@ function analyse_d0_parts(; df=loadfinals())
                 # strokewidth=2,
             ) for (m, c) in zip(markers, cols)
         ]
-        fig[3, :] = Legend(
-            fig,
-            elements,
-            labels;
-            tellwidth=false,
-            orientation=:horizontal,
-        )
 
-        colgap!(fig.layout, 1, 30)
-        rowgap!(fig.layout, 1, 30)
+        # Place legend below, if more than two plots (i.e. wide enough),
+        # otherwise place legend at right.
+        if length(group) > 1
+            fig[end + 1, :] = Legend(
+                fig,
+                elements,
+                labels;
+                tellwidth=false,
+                orientation=:horizontal,
+            )
+        else
+            fig[1, 2] = Legend(
+                fig,
+                elements,
+                labels;
+                tellheight=false,
+                orientation=:vertical,
+            )
+        end
+
+        # Increase gaps for visual separation of algorithms.
+        if length(group) > 1
+            colgap!(fig.layout, 1, 30)
+        end
+        if length(group) > 2
+            rowgap!(fig.layout, 1, 30)
+        end
 
         resize_to_layout!(fig)
         display(fig)
