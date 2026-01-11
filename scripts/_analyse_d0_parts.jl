@@ -45,16 +45,24 @@ for marker in [
     end
 end
 
-function analyse_d0_parts(; df=loadfinals())
+function analyse_d0_parts(; df=loadfinals(), normalize=true)
     set_mytheme!()
 
+    # Since K is shared by all algorithms, this is harmless and helps plotting a
+    # lot.
+    #
     # Getting everything on the same scale by dividing by the theoretical
     # maximum.
     @rtransform! df $"metrics.dissim.sum_min_dgp2model" =
         $"metrics.dissim.sum_min_dgp2model" / ($"params.dgp.K" + 1)
 
-    @rtransform! df $"metrics.dissim.sum_min_model2dgp" =
-        $"metrics.dissim.sum_min_model2dgp" / $"metrics.nrules_incldefault"
+
+    if normalize
+        # Getting everything on the same scale by dividing by the theoretical
+        # maximum.
+        @rtransform! df $"metrics.dissim.sum_min_model2dgp" =
+            $"metrics.dissim.sum_min_model2dgp" / $"metrics.nrules_incldefault"
+    end
 
     layers =
     # AOG.data(@rsubset df $"params.dgp.K") *
@@ -116,9 +124,18 @@ function analyse_d0_parts(; df=loadfinals())
                     # AOG.mapping(; color="params.dgp.DX" => prettyval(:DX)) *
                     AOG.mapping(; color="params.dgp.DX" => prettyval(:DX)) *
                     AOG.mapping(; marker="params.dgp.DX" => prettyval(:DX)) *
+                    # AOG.mapping(;
+                    #     markersize="metrics.nrules_incldefault" =>
+                    #         (x -> min(5, x / 80)),
+                    # ) *
                     AOG.visual(Scatter; alpha=0.4)
                 # AOG.visual(Hexbin; threshold=0)
                 _fig = fig[row, col]
+                if normalize
+                    limits = ((-0.05, 0.75), (-0.05, 0.7))
+                else
+                    limits = ((-0.05, 0.75), nothing)
+                end
                 axs = AOG.draw!(
                     _fig[2, :],
                     layers,
@@ -134,12 +151,9 @@ function analyse_d0_parts(; df=loadfinals())
                             ]
                         ),
                     );
-                    axis=(;
-                        xticks=0:0.2:0.8,
-                        yticks=0:0.3:0.6,
-                        limits=((-0.05, 0.75), (-0.05, 0.7)),
-                        width=100,
-                        height=100,
+                    axis=merge(
+                        (; width=100, height=100, xticks=0:0.2:0.8, limits),
+                        normalize ? (; yticks=0:0.3:0.6,) : (;),
                     ),
                 )
                 Label(
@@ -160,7 +174,7 @@ function analyse_d0_parts(; df=loadfinals())
         end
 
         # Top right subgrid.
-        if length(group) > 1
+        if length(group) > 1 && normalize
             for i in 1:2, j in 1:2
                 ax = content(fig[1, end][2, 1][i, j])
                 ax.yticklabelsvisible = false
@@ -169,7 +183,7 @@ function analyse_d0_parts(; df=loadfinals())
         end
 
         # Bottom right subgrid.
-        if length(group) > 2
+        if length(group) > 2 && normalize
             for i in 1:2, j in 1:2
                 ax = content(fig[2, end][2, 1][i, j])
                 ax.yticklabelsvisible = false
