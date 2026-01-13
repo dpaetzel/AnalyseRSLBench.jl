@@ -138,8 +138,7 @@ function _getpnondom(
         metric_nrules,
         df_nrules,
         df_scale_nrules,
-        rowfilter;
-        transform_mean=log,
+        rowfilter,
     )
 
     # algs = sort(collect(filter(!startswith("XCSF"), names(df_mae))))
@@ -283,7 +282,7 @@ function analyse_dom()
     #     end
     df_all_some = @rsubset df_all :label == "All DGPs\$\$"
 
-    @rtransform! df_all_some :log_nrules = log(:nrules)
+    @rtransform! df_all_some :log_nrules = log10(:nrules)
 
     @rtransform! df_all_some :algother =
         replace(:Algorithm, r"^CART .*" => "CART", r"^MGARS .*" => "MGA")
@@ -327,47 +326,47 @@ function analyse_dom()
     # Make space for text.
     ax.limits = ((nothing, 0.58), nothing)
     ax.xlabel = pretty("mae")
-    ax.ylabel = LaTeXString("\\log($(pretty_nolatex("nrules")))")
+    ax.ylabel = LaTeXString("$(pretty_nolatex("nrules"))")
     resize_to_layout!(fig)
     text!(
         ax,
         0.495,
-        4.4;
+        4.4 / log(10);
         text=LaTeXString(raw"XCSF $K_{\max}=100$"),
         color=algo_colors[raw"XCSF $K_{\max}=100$"],
     )
     text!(
         ax,
         0.48,
-        5.3;
+        5.3 / log(10);
         text=LaTeXString(raw"XCSF $K_{\max}=200$"),
         color=algo_colors[raw"XCSF $K_{\max}=200$"],
     )
     text!(
         ax,
         0.436,
-        5.77;
+        5.77 / log(10);
         text=LaTeXString(raw"XCSF $K_{\max}=400$"),
         color=algo_colors[raw"XCSF $K_{\max}=400$"],
     )
     text!(
         ax,
         0.43,
-        6.15;
+        6.15 / log(10);
         text=LaTeXString(raw"XCSF $K_{\max}=800$"),
         color=algo_colors[raw"XCSF $K_{\max}=800$"],
     )
     text!(
         ax,
         0.2,
-        3.5;
+        3.5 / log(10);
         text=LaTeXString(raw"CART$$"),
         color=algo_colors["CART"],
     )
     text!(
         ax,
         0.22,
-        1.25;
+        1.25 / log(10);
         text=LaTeXString(raw"MGARS$$"),
         color=algo_colors["MGA"],
     )
@@ -376,7 +375,13 @@ function analyse_dom()
         "analyse_dom",
         savename("Contour", (;), "pdf"),
     )
-    return safesave(fpath, fig)
+    ax.yticks = (1:3, string.(10 .^(1:3)))
+    minor = vcat([k .+ log10.(2:9) for k in 1:2]...)
+    ax.yminorticks = minor
+    ax.yminorticksvisible = true
+    safesave(fpath, fig)
+
+    return nothing
 
     # Scatter is much less readable.
     # layers =

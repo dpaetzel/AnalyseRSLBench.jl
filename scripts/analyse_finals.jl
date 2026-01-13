@@ -367,13 +367,7 @@ end
 """
 Used by several functions.
 """
-function _summarize_across_dgps(
-    metric,
-    df,
-    df_scale,
-    rowfilter;
-    transform_mean=identity,
-)
+function _summarize_across_dgps(metric, df, df_scale, rowfilter)
     nsamples = length(df.sample_loc[1])
 
     # For each algorithm, get an 8000-sample from the posterior distribution of
@@ -396,14 +390,11 @@ function _summarize_across_dgps(
             #   across the set of DGPs considered.
             :summary_loc = dropdims(
                 mean(
-                    # For nrules, I want to plot in log space.
-                    transform_mean.(
-                        # Some metrics were logged as log_… and need to get exp
-                        # before taking means.
-                        _config(
-                            metric,
-                        ).transform_loc.(reduce(hcat, (:sample_loc)))
-                    );
+                    # Some metrics were logged as log_… and need to get exp
+                    # before taking means.
+                    _config(
+                        metric,
+                    ).transform_loc.(reduce(hcat, (:sample_loc)));
                     dims=2,
                 );
                 dims=2,
