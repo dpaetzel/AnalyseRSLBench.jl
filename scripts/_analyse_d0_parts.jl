@@ -299,7 +299,7 @@ function analyse_d0_parts(; df=loadfinals(), normalize=true)
         fpath = plotsdir(
             "analyse_finals",
             "analyse_d0_parts",
-            savename("Scatter$igroup", (;), "pdf"),
+            savename("Scatter$igroup", (; normalize), "pdf"),
         )
         safesave(fpath, fig)
         @info "Stored figure in $fpath ."
@@ -338,7 +338,7 @@ function analyse_d0_parts(; df=loadfinals(), normalize=true)
                 layers;
                 axis=(;
                     xticks=0:0.2:0.8,
-                    yticks=0:0.3:0.6,
+                    yticks=0:0.2:0.6,
                     limits=((-0.05, 0.75), (-0.05, 0.6)),
                 ),
             )
