@@ -21,9 +21,11 @@ function analyse_dom_pairwise(; rowfilter=row -> true)
 
     algs = sort(collect(filter(!startswith("XCSF"), names(df_mae))))
 
-    # @info "Uncomment to do shuffle test"
-    # @warn "Practical check: Randomly permute one set of samples and recompute domination probabilities. If results are nearly identical, the pairing doesn't matter and your assumption is benign. If they differ substantially, you'd need a joint model (which is probably not worth the complexity given your timeline)."
-    # df_mae = shuffle(df_mae)
+    # Uncomment to do shuffle test: Randomly permute one set of samples and
+    # recompute domination probabilities. If results are nearly identical, the
+    # pairing doesn't matter and your assumption is benign. If they differ
+    # substantially, you'd need a joint model.
+    df_mae = shuffle(df_mae)
 
     # How often alg1 dominates dom2.
     doms = Dict()
