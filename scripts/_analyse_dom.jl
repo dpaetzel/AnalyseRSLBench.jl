@@ -1,9 +1,9 @@
 """
 Analyse p(a doms b) for all pairs of algorithms.
 
-Ugly, but probably not used since p(not dominated) is more interpretable.
+Code is a bit ugly.
 """
-function _analyse_dom_pairwise(; rowfilter=row -> true)
+function analyse_dom_pairwise(; rowfilter=row -> true)
     set_mytheme!()
 
     df_mae, df_scale_mae =
@@ -94,13 +94,17 @@ function _analyse_dom_pairwise(; rowfilter=row -> true)
         # end
         txtcolor = mat[i, j] < 0.5 ? :white : :black
         label = @sprintf("%.2f", round(mat[i, j], digits=2))
-        text!(ax, "$label", position = (i, j),
-            color = txtcolor, align = (:center, :center))
+        text!(
+            ax,
+            "$label";
+            position=(i, j),
+            color=txtcolor,
+            align=(:center, :center),
+        )
     end
 
-    vlines!(ax, 0.5:1:(nalgs+0.5); color=:white, linewidth=0.5)
-    hlines!(ax, 0.5:1:(nalgs+0.5); color=:white, linewidth=0.5)
-
+    vlines!(ax, 0.5:1:(nalgs + 0.5); color=:white, linewidth=0.5)
+    hlines!(ax, 0.5:1:(nalgs + 0.5); color=:white, linewidth=0.5)
 
     fpath = plotsdir(
         "analyse_finals",
@@ -113,14 +117,28 @@ function _analyse_dom_pairwise(; rowfilter=row -> true)
     return nothing
 end
 
-
 """
 Analyse p(not dominated) for each algorithm.
 """
-function _getpnondom(metric_mae, df_mae, df_scale_mae, metric_nrules, df_nrules, df_scale_nrules; rowfilter=row -> true)
+function _getpnondom(
+    metric_mae,
+    df_mae,
+    df_scale_mae,
+    metric_nrules,
+    df_nrules,
+    df_scale_nrules;
+    rowfilter=row -> true,
+)
     # Summarize across the set of DGPs considered.
-    df_mae = _summarize_across_dgps(metric_mae, df_mae, df_scale_mae, rowfilter)
-    df_nrules = _summarize_across_dgps(metric_nrules, df_nrules, df_scale_nrules, rowfilter)
+    df_mae =
+        _summarize_across_dgps(metric_mae, df_mae, df_scale_mae, rowfilter)
+    df_nrules = _summarize_across_dgps(
+        metric_nrules,
+        df_nrules,
+        df_scale_nrules,
+        rowfilter;
+        transform_mean=log,
+    )
 
     # algs = sort(collect(filter(!startswith("XCSF"), names(df_mae))))
     algs = sort(collect(names(df_mae)))
@@ -150,8 +168,8 @@ function _getpnondom(metric_mae, df_mae, df_scale_mae, metric_nrules, df_nrules,
                 nrules_b = df_nrules[i, other]
 
                 if mae_b <= mae_a &&
-                    nrules_b <= nrules_a &&
-                    (mae_b < mae_a || nrules_b < nrules_a)
+                   nrules_b <= nrules_a &&
+                   (mae_b < mae_a || nrules_b < nrules_a)
                     dominated = true
                     break
                 end
@@ -163,8 +181,7 @@ function _getpnondom(metric_mae, df_mae, df_scale_mae, metric_nrules, df_nrules,
         end
     end
 
-    p_nondominated =
-        Dict(alg => nondom_count[alg] / nsamples for alg in algs)
+    p_nondominated = Dict(alg => nondom_count[alg] / nsamples for alg in algs)
 
     return p_nondominated, df_mae, df_nrules
 end
@@ -195,16 +212,15 @@ function analyse_dom()
     df_mae_all = DataFrame()
     df_nrules_all = DataFrame()
     for (labl, rfilt) in rowfilter
-        let (dictnondom, _df_mae, _df_nrules) =
-            _getpnondom(
+        let (dictnondom, _df_mae, _df_nrules) = _getpnondom(
                 metric_mae,
                 df_mae,
                 df_scale_mae,
                 metric_nrules,
                 df_nrules,
-                df_scale_nrules; rowfilter=rfilt
+                df_scale_nrules;
+                rowfilter=rfilt,
             )
-
             _dfnondom = DataFrame(dictnondom)
             _dfnondom[!, "label"] .= labl
             append!(dfnondom, _dfnondom)
@@ -219,7 +235,7 @@ function analyse_dom()
         end
     end
 
-    dfnondom = stack(dfnondom, variable_name="Algorithm")
+    dfnondom = stack(dfnondom; variable_name="Algorithm")
 
     AOGfamily = "Algorithm" => (n -> split(n, " ")[1]) => "Family"
     layers =
@@ -231,7 +247,8 @@ function analyse_dom()
             color=AOGfamily,
         ) *
         AOG.visual(BarPlot; direction=:x)
-    fig = AOG.draw(layers; axis=(; width=200, height=200), legend=(; show=false))
+    fig =
+        AOG.draw(layers; axis=(; width=200, height=200), legend=(; show=false))
     resize_to_layout!(fig)
     display(fig)
     println()
@@ -244,8 +261,8 @@ function analyse_dom()
 
     # Now compute a density estimate of the posterior.
 
-    df_mae_all = stack(df_mae_all, variable_name="Algorithm")
-    df_nrules_all = stack(df_nrules_all, variable_name="Algorithm")
+    df_mae_all = stack(df_mae_all; variable_name="Algorithm")
+    df_nrules_all = stack(df_nrules_all; variable_name="Algorithm")
     @rename! df_mae_all :mae = :value
     @rename! df_nrules_all :nrules = :value
     # Too much RAM.
@@ -266,7 +283,8 @@ function analyse_dom()
 
     @rtransform! df_all_some :log_nrules = log(:nrules)
 
-    @rtransform! df_all_some :algother = replace(:Algorithm, r"^CART .*" => "CART", r"^MGARS .*" => "MGA")
+    @rtransform! df_all_some :algother =
+        replace(:Algorithm, r"^CART .*" => "CART", r"^MGARS .*" => "MGA")
 
     # Compute densities.
     disallowmissing!(df_all_some, [:mae, :log_nrules])
@@ -278,8 +296,8 @@ function analyse_dom()
         Dict(eachrow(_))
     end
 
-    fig = Figure(; size=(500,320), figure_padding=5)
-    ax = Axis(fig[1,1])
+    fig = Figure(; size=(500, 320), figure_padding=5)
+    ax = Axis(fig[1, 1])
     colors = Makie.wong_colors()
     algnames = sort(collect(keys(dict_density)))
     algo_colors = Dict(name => colors[i] for (i, name) in enumerate(algnames))
@@ -288,27 +306,75 @@ function analyse_dom()
         t50 = density_threshold(v, 0.5)
         # contour!(ax, v, label=algname, levels=[t50, t975])
         # contour!(ax, v, label=algname, levels=[t50, t975], color=algo_colors[algname])
-        contour!(ax, v, levels=[t50], color=algo_colors[algname], linestyle=:dot)
+        contour!(
+            ax,
+            v;
+            levels=[t50],
+            color=algo_colors[algname],
+            linestyle=:dot,
+        )
         # contour!(ax, v, levels=[t975], color=algo_colors[algname], linestyle=:dash, label=LaTeXString(algname * raw"$$"))
-        contour!(ax, v, levels=[t975], color=algo_colors[algname], linestyle=:solid)
+        contour!(
+            ax,
+            v;
+            levels=[t975],
+            color=algo_colors[algname],
+            linestyle=:solid,
+        )
     end
     # Make space for text.
-    ax.limits =((nothing, 0.58), nothing)
+    ax.limits = ((nothing, 0.58), nothing)
     ax.xlabel = pretty("mae")
     ax.ylabel = LaTeXString("\\log($(pretty_nolatex("nrules")))")
     resize_to_layout!(fig)
-    text!(ax, 0.495, 4.4, text=LaTeXString(raw"XCSF $K_{\max}=100$"), color=algo_colors[raw"XCSF $K_{\max}=100$"])
-    text!(ax, 0.48, 5.3, text=LaTeXString(raw"XCSF $K_{\max}=200$"), color=algo_colors[raw"XCSF $K_{\max}=200$"])
-    text!(ax, 0.436, 5.77, text=LaTeXString(raw"XCSF $K_{\max}=400$"), color=algo_colors[raw"XCSF $K_{\max}=400$"])
-    text!(ax, 0.43, 6.15, text=LaTeXString(raw"XCSF $K_{\max}=800$"), color=algo_colors[raw"XCSF $K_{\max}=800$"])
-    text!(ax, 0.2, 3.5, text=LaTeXString(raw"CART$$"), color=algo_colors["CART"])
-    text!(ax, 0.22, 1.25, text=LaTeXString(raw"MGARS$$"), color=algo_colors["MGA"])
+    text!(
+        ax,
+        0.495,
+        4.4;
+        text=LaTeXString(raw"XCSF $K_{\max}=100$"),
+        color=algo_colors[raw"XCSF $K_{\max}=100$"],
+    )
+    text!(
+        ax,
+        0.48,
+        5.3;
+        text=LaTeXString(raw"XCSF $K_{\max}=200$"),
+        color=algo_colors[raw"XCSF $K_{\max}=200$"],
+    )
+    text!(
+        ax,
+        0.436,
+        5.77;
+        text=LaTeXString(raw"XCSF $K_{\max}=400$"),
+        color=algo_colors[raw"XCSF $K_{\max}=400$"],
+    )
+    text!(
+        ax,
+        0.43,
+        6.15;
+        text=LaTeXString(raw"XCSF $K_{\max}=800$"),
+        color=algo_colors[raw"XCSF $K_{\max}=800$"],
+    )
+    text!(
+        ax,
+        0.2,
+        3.5;
+        text=LaTeXString(raw"CART$$"),
+        color=algo_colors["CART"],
+    )
+    text!(
+        ax,
+        0.22,
+        1.25;
+        text=LaTeXString(raw"MGARS$$"),
+        color=algo_colors["MGA"],
+    )
     fpath = plotsdir(
         "analyse_finals",
         "analyse_dom",
         savename("Contour", (;), "pdf"),
     )
-    safesave(fpath, fig)
+    return safesave(fpath, fig)
 
     # Scatter is much less readable.
     # layers =
@@ -338,7 +404,7 @@ end
 
 function density_threshold(k, prob)
     # Find density level containing `prob` of mass
-    sorted = sort(vec(k.density), rev=true)
+    sorted = sort(vec(k.density); rev=true)
     cumsum_density = cumsum(sorted) / sum(sorted)
     idx = findfirst(>=(prob), cumsum_density)
     return sorted[idx]
