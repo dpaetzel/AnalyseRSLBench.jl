@@ -302,6 +302,42 @@ function loadruns(run_ids; conn=getconn())
     return df
 end
 
+function loadmetrics(run_ids; conn=getconn())
+    #! format: off
+    df = DataFrame(execute(conn, """
+        SELECT
+        m.run_uuid,
+        m.key,
+        m.value,
+        m.timestamp,
+        m.step
+        FROM metrics AS m
+        WHERE m.key = 'alg.internal.train'
+        AND m.run_uuid = ANY (\$1);
+    """, [run_ids]))
+    #! format: on
+
+    return df
+end
+
+function _loadmetrics(conn=getconn())
+    #! format: off
+    run_ids = DataFrame(execute(conn, """
+        SELECT r.run_uuid
+        FROM runs r
+        JOIN experiments e ON r.experiment_id = e.experiment_id
+        JOIN tags t ON
+            r.run_uuid = t.run_uuid AND
+            t.key = 'status' AND
+            t.value = 'usable'
+        WHERE e.name IN ('finals') AND
+            r.lifecycle_stage = 'active';
+    """))
+    #! format: on
+
+    return loadmetrics(run_ids.run_uuid; conn)
+end
+
 function _todatetime(mlflowtime)
     return Dates.unix2datetime(round(mlflowtime / 1000)) +
            Millisecond(mlflowtime % 1000) +
