@@ -375,7 +375,7 @@ function analyse_dom()
         "analyse_dom",
         savename("Contour", (;), "pdf"),
     )
-    ax.yticks = (1:3, string.(10 .^(1:3)))
+    ax.yticks = (1:3, string.(10 .^ (1:3)))
     minor = vcat([k .+ log10.(2:9) for k in 1:2]...)
     ax.yminorticks = minor
     ax.yminorticksvisible = true

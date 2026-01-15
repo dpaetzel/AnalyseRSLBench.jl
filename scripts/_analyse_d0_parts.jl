@@ -91,19 +91,18 @@ function analyse_d0_parts(; df=loadfinals(), normalize=true)
     # Plot groupwise (1→main, (2,3)→appendix).
     groups = [
         [
-            ("CART", "AE"),
-            ("MGARS", "x0-mw"),
-            ("MGARS", "xc-mc"),
+            ("XCSF", raw"$K_{\max}=100$"),
+            ("XCSF", raw"$K_{\max}=200$"),
             ("XCSF", raw"$K_{\max}=400$"),
+            ("XCSF", raw"$K_{\max}=800$"),
         ],
         [
-            ("CART", "SE"),
+            ("MGARS", "xc-mc"),
+            ("MGARS", "x0-mw"),
             ("MGARS", "xs-mw"),
             ("MGARS", "xc-mw"),
-            ("XCSF", raw"$K_{\max}=200$"),
         ],
-        [("XCSF", raw"$K_{\max}=100$"), ("XCSF", raw"$K_{\max}=800$")],
-        [("MGARS", "xs-mc")],
+        [("MGARS", "xs-mc"), ("CART", "AE"), ("CART", "SE")],
     ]
 
     for (igroup, group) in enumerate(groups)
@@ -214,7 +213,7 @@ function analyse_d0_parts(; df=loadfinals(), normalize=true)
         end
 
         # Bottom right subgrid.
-        if length(group) > 2 && normalize
+        if length(group) > 3 && normalize
             for i in 1:2, j in 1:2
                 ax = content(fig[2, end][2, 1][i, j])
                 ax.yticklabelsvisible = false
