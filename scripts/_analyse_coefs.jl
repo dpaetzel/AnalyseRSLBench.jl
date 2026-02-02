@@ -134,3 +134,13 @@ function analyse_coefs(fpath; df=loadfinals())
 
     return nothing
 end
+
+function analyse_coefs_altprior(df=loadfinals())
+    for fpath in [
+        "data/20-algorithms/sample_finals/chains_nrules_altprior=true_ensureminimum=0.0_gitcommit=e4d6dbdcd969fd4660ae878b0a696b874792a989-dirty_nchains=4_nsample=2000_prior.μ-α=3.0_prior.σ-α=3.0_prior.σ-σ=1.0_randeffs=none_seed=5070998078605649144_seedtrain=100.jld2",
+        "data/20-algorithms/sample_finals/chains_d0_altprior=true_ensureminimum=1e-6_gitcommit=c93625a3e4a3666ea51656dc4609838d9c4c3e8d-dirty_nchains=4_nsample=2000_prior.μ-α=1.5_prior.μ-ν=3.0_prior.σ-α=3.0_prior.σ-ν=2.0_randeffs=none_seed=860965128475033195_seedtrain=100.jld2",
+        "data/20-algorithms/sample_finals/chains_mae_altprior=true_ensureminimum=0.0_gitcommit=9c12a3f7ea29eb6ea2cb73402c7612d2244f78b6-dirty_nchains=4_nsample=2000_prior.μ-α=-1.0_prior.μ-ν=4.0_prior.σ-α=3.0_prior.σ-ν=2.0_randeffs=none_seed=4012497519168110872_seedtrain=100.jld2",
+    ]
+        analyse_coefs(fpath; df=loadfinals())
+    end
+end

@@ -187,7 +187,7 @@ function _getpnondom(
     return p_nondominated, df_mae, df_nrules
 end
 
-function analyse_dom()
+function analyse_dom(; altprior=false)
     set_mytheme!()
 
     rowfilter = [
@@ -204,10 +204,21 @@ function analyse_dom()
             (row -> row.var"params.dgp.rate_coverage_min" == 0.8),
     ]
 
-    (; dirname_out, metric, df, df_scale) = _preprocess_loc_scale(:mae)
-    metric_mae, df_mae, df_scale_mae = metric, df, df_scale
-    (; dirname_out, metric, df, df_scale) = _preprocess_loc_scale(:nrules)
-    metric_nrules, df_nrules, df_scale_nrules = metric, df, df_scale
+    if !altprior
+        (; dirname_out, metric, df, df_scale) = _preprocess_loc_scale(:mae)
+        metric_mae, df_mae, df_scale_mae = metric, df, df_scale
+        (; dirname_out, metric, df, df_scale) = _preprocess_loc_scale(:nrules)
+        metric_nrules, df_nrules, df_scale_nrules = metric, df, df_scale
+    else
+        (; dirname_out, metric, df, df_scale) = _preprocess_loc_scale(
+            "data/20-algorithms/sample_finals/chains_mae_altprior=true_ensureminimum=0.0_gitcommit=9c12a3f7ea29eb6ea2cb73402c7612d2244f78b6-dirty_nchains=4_nsample=2000_prior.μ-α=-1.0_prior.μ-ν=4.0_prior.σ-α=3.0_prior.σ-ν=2.0_randeffs=none_seed=4012497519168110872_seedtrain=100.jld2",
+        )
+        metric_mae, df_mae, df_scale_mae = metric, df, df_scale
+        (; dirname_out, metric, df, df_scale) = _preprocess_loc_scale(
+            "data/20-algorithms/sample_finals/chains_nrules_altprior=true_ensureminimum=0.0_gitcommit=e4d6dbdcd969fd4660ae878b0a696b874792a989-dirty_nchains=4_nsample=2000_prior.μ-α=3.0_prior.σ-α=3.0_prior.σ-σ=1.0_randeffs=none_seed=5070998078605649144_seedtrain=100.jld2",
+        )
+        metric_nrules, df_nrules, df_scale_nrules = metric, df, df_scale
+    end
 
     dfnondom = DataFrame()
     df_mae_all = DataFrame()
@@ -256,7 +267,7 @@ function analyse_dom()
     fpath = plotsdir(
         "analyse_finals",
         "analyse_dom",
-        savename("BarPlots", (;), "pdf"),
+        savename("BarPlots", (; altprior), "pdf"),
     )
     safesave(fpath, fig)
 
@@ -373,7 +384,7 @@ function analyse_dom()
     fpath = plotsdir(
         "analyse_finals",
         "analyse_dom",
-        savename("Contour", (;), "pdf"),
+        savename("Contour", (; altprior), "pdf"),
     )
     ax.yticks = (1:3, string.(10 .^ (1:3)))
     minor = vcat([k .+ log10.(2:9) for k in 1:2]...)
