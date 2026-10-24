@@ -29,6 +29,7 @@ include("_preprocess_loc_scale.jl")
 include("_analyse_ranks.jl")
 include("_analyse_d0_parts.jl")
 include("_analyse_dom.jl")
+include("_analyse_empirical.jl")
 
 groupby_grid =
     ["params.dgp.DX", "params.dgp.K", "params.dgp.rate_coverage_min"]
