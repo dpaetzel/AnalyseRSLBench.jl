@@ -354,3 +354,117 @@ function analyse_d0_parts(; df=loadfinals(), normalize=true)
 
     return nothing
 end
+
+if false
+    layer =
+        AOG.data(@chain df begin
+            @rsubset $"params.algorithm" == "XCSF"
+        end) *
+        AOG.mapping("params.dgp.K", "metrics.nrules_incldefault") *
+        AOG.visual(
+            Beeswarm;
+            markersize=5,
+            # algorithm=PseudorandomJitter(; gap=0.2),
+            algorithm=UniformJitter(; gap=0.5, width=0.3),
+            alpha=0.5,
+        )
+    fig = AOG.draw(layer)
+    display(fig)
+    println()
+
+    @chain df begin
+        @rsubset $"params.algorithm" == "XCSF"
+        @by ["params.variant"] begin
+            $"count_1" = count(==(1), $"metrics.nrules_incldefault")
+            $"count_2" = count(==(2), $"metrics.nrules_incldefault")
+            $"count_3" = count(==(2), $"metrics.nrules_incldefault")
+        end
+    end
+
+    for n in 1:5
+        (@chain df begin
+            @rsubset $"params.algorithm" == "XCSF" &&
+                     $"metrics.nrules_incldefault" == n
+            @by ["params.variant"] begin
+                $"count" = length($"params.variant")
+                # $"over_mean" = mean($"metrics.rate_overlap")
+                # $"over_median" = median($"metrics.rate_overlap")
+                # $"over_min" = minimum($"metrics.rate_overlap")
+                # $"over_max" = maximum($"metrics.rate_overlap")
+                $"train_min" =
+                    minimum($"metrics.train.abserr.y_pred_dgp.mean")
+                $"train_mean" =
+                    mean($"metrics.train.abserr.y_pred_dgp.mean")
+                $"train_max" =
+                    maximum($"metrics.train.abserr.y_pred_dgp.mean")
+                $"test_min" =
+                    minimum($"metrics.test.abserr.y_pred_dgp.mean.mean")
+                $"test_mean" =
+                    mean($"metrics.test.abserr.y_pred_dgp.mean.mean")
+                $"test_max" =
+                    maximum($"metrics.test.abserr.y_pred_dgp.mean.mean")
+            end
+        end) |> display
+    end
+
+    k1 = @chain df begin
+        sort(_, Cols(r"params.dgp", r"params.run"))
+        @rsubset $"params.algorithm" == "XCSF" &&
+                 $"params.variant" == raw"$K_{\max}=100$"
+        stack(_, "params.algorithm", "metrics.nrules_incldefault")
+        getproperty("metrics.nrules_incldefault")
+    end
+
+    k2 = @chain df begin
+        sort(_, Cols(r"params.dgp", r"params.run"))
+        @rsubset $"params.algorithm" == "CART" && $"params.variant" == "AE"
+        stack(_, "params.algorithm", "metrics.nrules_incldefault")
+        getproperty("metrics.nrules_incldefault")
+    end
+
+    hist(k1 - k2; axis=(; xlabel="K^obs(XCSF K_max=100) - K^obs(CART AE)"))
+
+    @chain df begin
+        @rsubset $"params.algorithm" == "XCSF" &&
+                 $"metrics.nrules_incldefault" == 3
+        @by ["params.variant"] begin
+            $"count" = length($"params.variant")
+            $"over_mean" = mean($"metrics.rate_overlap")
+            $"over_median" = median($"metrics.rate_overlap")
+            $"over_min" = minimum($"metrics.rate_overlap")
+            $"over_max" = maximum($"metrics.rate_overlap")
+        end
+    end
+
+    let kmax = 1
+        layer =
+            AOG.data(@chain df begin
+                @rsubset $"params.algorithm" == "XCSF"
+                @rsubset $"metrics.nrules_incldefault" <= kmax
+            end) *
+            AOG.mapping("metrics.nrules_incldefault") *
+            AOG.mapping(; layout="params.variant" => LaTeXString) *
+            AOG.histogram(; bins=1:kmax)
+        fig = AOG.draw(layer)
+        display(fig)
+        println()
+    end
+
+    let kmax = 801
+        layer =
+            AOG.data(@chain df begin
+                @rsubset $"params.algorithm" == "XCSF"
+                @rsubset $"metrics.nrules_incldefault" <= kmax
+            end) *
+            AOG.mapping("metrics.convscore") *
+            # AOG.mapping("metrics.rate_overlap") *
+            # AOG.mapping("metrics.rate_coverage_X") *
+            # AOG.mapping("metrics.dissim.sum_min_model2dgp") *
+            AOG.mapping(; layout="params.variant" => LaTeXString) *
+            # AOG.visual(Scatter)
+            AOG.histogram()
+        fig = AOG.draw(layer)
+        display(fig)
+        println()
+    end
+end
